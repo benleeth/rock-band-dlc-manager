@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 
+from rbmanager.models.dta_document import DtaDocument
 from rbmanager.models.song import Song
 
 
@@ -185,6 +186,16 @@ class DtaParser:
     def parse_file(self, path: Path) -> list[Song]:
         """Read and parse a DTA file."""
 
-        content, _ = self.read_content(path)
+        return list(self.parse_document(path).songs)
 
-        return self.parse(content)
+    def parse_document(self, path: Path) -> DtaDocument:
+        """Read a DTA file while retaining its document metadata."""
+
+        content, encoding = self.read_content(path)
+
+        return DtaDocument(
+            source=path,
+            encoding=encoding,
+            raw_content=content,
+            songs=tuple(self.parse(content)),
+        )
