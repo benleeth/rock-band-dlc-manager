@@ -109,6 +109,7 @@ def test_prevent_existing_file_overwrite(document, tmp_path):
 
     assert destination.read_text() == "Existing content"
 
+
 def test_ascii_selection_from_cp1252_document(document, tmp_path):
     destination = tmp_path / "filtered.dta"
     writer = DtaWriter()
