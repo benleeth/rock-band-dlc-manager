@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rock-band-dlc-manager"
+version = "0.1.0"
+description = "A desktop application for curating Rock Band DLC packages."
+requires-python = ">=3.12"
+readme = "README.md"
+
+authors = [
+    { name = "Ben Leeth" }
+]
+
+dependencies = [
+    "PySide6>=6.7"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "ruff"
+]
+
+[project.scripts]
+rbmanager = "rbmanager.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.coverage.run]
+source = ["rbmanager"]

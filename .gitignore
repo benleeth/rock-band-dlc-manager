@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Virtual environment
+.venv/
+venv/
+
+# Development tools
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build artifacts
+build/
+dist/
+*.spec
+
+# IDE
+.idea/
+.vscode/
+
+# macOS
+.DS_Store
+
+# Local configuration
+.env
+.env.*
+
+# Application data
+data/
+workspace/
+*.db
+*.sqlite
+*.sqlite3
+
+# Rock Band assets
+*.pkg
+*.rap
+*.edat
+*.mogg
+*.mid
+*.milo_ps3
+*.png_ps3
+songs.dta
