@@ -65,6 +65,10 @@ def read_header(f) -> dict:
         'release_type': revision,
         'meta_offset': meta_offset,
         'meta_count': meta_count,
+        'header_size': header_size,
+        'total_size': total_size,
+        'data_size': data_size,
+        'package_type': pkg_type,
     }
 
 def decrypt_region(f, hdr, stream_pos, size):

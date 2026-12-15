@@ -203,10 +203,17 @@ class PackageValidator:
         items: list[tuple[str, int, int, int]],
     ) -> ValidationResult:
         errors: list[ValidationIssue] = []
-        seen: set[str] = set()
+        seen: dict[str, tuple[str, bool]] = {}
 
         for name, _offset, size, flags in items:
+            item_errors = self.validate_item(name, size, flags)
+            errors.extend(item_errors)
+
+            if not self.is_safe_path(name):
+                continue
+
             canonical = normalize("NFC", name).casefold()
+            is_directory = (flags & 0xFF) == 0x04
 
             if canonical in seen:
                 errors.append(
@@ -216,8 +223,27 @@ class PackageValidator:
                         name,
                     )
                 )
+                continue
 
-            seen.add(canonical)
-            errors.extend(self.validate_item(name, size, flags))
+            seen[canonical] = (name, is_directory)
+
+        for canonical, (name, _) in seen.items():
+            for parent in PurePosixPath(canonical).parents:
+                parent_entry = seen.get(parent.as_posix())
+
+                if parent_entry is None:
+                    continue
+
+                parent_name, parent_is_directory = parent_entry
+
+                if not parent_is_directory:
+                    errors.append(
+                        ValidationIssue(
+                            "path_collision",
+                            f"Parent path is a file: {parent_name}",
+                            name,
+                        )
+                    )
+                    break
 
         return ValidationResult(errors=tuple(errors))

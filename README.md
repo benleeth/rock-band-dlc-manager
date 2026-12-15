@@ -2,13 +2,17 @@
 
 A desktop application for managing and curating Rock Band downloadable content (DLC) packages for PlayStation 3.
 
-Rock Band DLC Manager is designed to give players greater control over their song libraries by allowing them to browse, filter, and rebuild DLC packages containing only the songs they want.
+Rock Band DLC Manager is designed to give players greater control over their song libraries by allowing them to browse, filter, and rebuild DLC packages containing only the songs they want, while preserving original song metadata and assets.
 
 ## Project Status
 
-**Early development — not yet ready for general use.**
+**Active development — not yet ready for general use.**
 
-The core DTA parser has been implemented and successfully validated against a real-world DLC package containing 111 songs. Package management, the desktop interface, and additional functionality are currently in development.
+The core DTA parsing, selective song curation, asset filtering, and native PS3 package extraction and generation capabilities have been implemented.
+
+Rebuilt packages have been successfully installed on physical PlayStation 3 hardware, demonstrating the viability of the underlying package processing workflow.
+
+Development is currently focused on package security, binary structure validation, automated testing, and native package service integration before development of the desktop interface begins.
 
 ## Motivation
 
@@ -16,16 +20,20 @@ Rock Band DLC packages can contain dozens or even hundreds of songs. Managing th
 
 This project was created to simplify that process while preserving original song metadata and assets, reducing unnecessary storage usage, and providing a more personalized Rock Band experience.
 
-It also serves as an exploration of Python desktop application development, legacy gaming file formats, binary package management, and software interoperability.
+It also serves as an exploration of Python desktop application development, legacy gaming file formats, binary package management, defensive software engineering, and software interoperability.
 
 ## Features
 
 ### Implemented
 
+#### Song Metadata
+
 - DTA metadata parsing.
 - Automatic UTF-8 and Windows-1252 encoding detection.
 - Nested DTA structure handling.
 - Original song definition preservation.
+- Selective DTA generation.
+- Original metadata encoding preservation.
 - Structured song metadata extraction:
   - Internal song identifier
   - Song title
@@ -36,20 +44,221 @@ It also serves as an exploration of Python desktop application development, lega
   - DLC pack name
   - Song asset path
 
+#### Package Curation
+
+- Individual song selection through the core application services.
+- Automated identification of retained and removed song assets.
+- Selective removal of unwanted song directories.
+- Protection of shared asset directories.
+- Original and estimated curated package size calculations.
+- Estimated storage savings calculations.
+- Non-destructive package curation.
+- Post-curation metadata and asset validation.
+
+#### Native Package Management
+
+- Native PS3 PKG extraction using the vendored PyKG engine.
+- Template-based PKG generation.
+- Original package content ID preservation.
+- Package metadata and item flag preservation.
+- Package digest verification.
+- Successful installation of rebuilt packages on physical PlayStation 3 hardware.
+
+#### Security and Validation
+
+- Directory traversal protection.
+- Absolute path rejection.
+- Symbolic link checks during extraction.
+- Exclusive file creation to prevent accidental overwrites.
+- Windows reserved filename protection.
+- Case-insensitive and Unicode-normalized duplicate path detection.
+- File and directory collision detection.
+- Restrictive DLC file extension and filename policies.
+- Package item flag validation.
+- Executable filename and item type rejection.
+- Binary package header validation.
+- Initial package resource consumption limits.
+
+Security validators are currently implemented and tested as independent components. Integration into the complete package processing workflow remains in development.
+
 ### Planned
 
+- Complete binary package structure validation.
+- Metadata packet boundary validation.
+- Encrypted item offset and length validation.
+- File signature inspection.
+- Extraction resource consumption limits.
+- Isolated temporary extraction workspaces.
+- Automatic cleanup of failed package operations.
+- Native package service integration.
+- Pre-repackaging content validation.
 - Native desktop graphical interface.
-- PS3 PKG import and extraction.
 - Searchable and sortable song catalog.
 - Filtering by artist, title, genre, and release year.
-- Individual song and artist selection.
-- Estimated package size calculations.
-- Selective DTA generation.
-- Automated song asset filtering.
-- Custom PKG generation.
-- Package integrity verification.
+- Individual song and artist selection through the graphical interface.
 - Persistent local song catalog.
 - Cross-platform application distribution.
+
+## Proof of Concept
+
+The core curation workflow was tested against a Rock Band DLC package containing 111 songs.
+
+A curated package was created containing only six Avenged Sevenfold songs.
+
+| Metric | Result |
+|---|---:|
+| Original song count | 111 |
+| Retained songs | 6 |
+| Removed songs | 105 |
+| Removed song directories | 105 |
+| Original extracted size | 3.78 GB |
+| Estimated curated size | 272.69 MB |
+| Estimated storage savings | 92.79% |
+
+The retained songs were:
+
+- Afterlife
+- Bat Country
+- Critical Acclaim
+- Nightmare
+- Scream
+- Seize the Day
+
+The curated content was successfully rebuilt into a PS3 PKG using PyKG and installed on physical PlayStation 3 hardware.
+
+A separate Rock Band Blitz package was also extracted and rebuilt using the application's vendored native package engine. The resulting package passed digest verification and successfully installed on physical hardware.
+
+These results demonstrate the feasibility of selective DLC curation without requiring users to retain entire song collections.
+
+## Package Compatibility
+
+Package validation has been evaluated against a local collection of 23 PS3 packages containing 20,342 package entries.
+
+| Package collection | Content validation |
+|---|---:|
+| Rock Band 1 DLC | 10/10 |
+| Rock Band 3 DLC | 5/5 |
+| The Beatles: Rock Band content | 1/1 |
+| Rock Band Blitz export | 1/1 |
+| LEGO Rock Band export | 1/1 |
+| Rock Band 2 export | 1/1 |
+| Rock Band 4 disc and Rivals conversions | 2/2 |
+| Rock Band VR exclusives conversion | 1/1 |
+| Standalone Rock Band 1 export license | Unsupported |
+
+All 23 packages passed initial binary header validation. All 22 apparent song collections passed the DLC content validation policy.
+
+The standalone export license package was intentionally rejected because license and entitlement management falls outside the scope of this application.
+
+Passing validation does not establish package authenticity, guarantee successful installation, or demonstrate compatibility with every Rock Band release or package format.
+
+## Security Architecture
+
+Rock Band DLC Manager treats external packages as untrusted input.
+
+A structurally valid package is not necessarily safe, and a package containing recognizable DLC assets is not necessarily free of malicious content.
+
+The application is being designed around multiple independent validation layers rather than relying exclusively on package checksums or file extensions.
+
+### Package Processing Pipeline
+
+The following represents the intended processing architecture. Some stages remain under development.
+
+```text
+PS3 PKG Input
+      |
+      v
+Binary Structure Validation
+      |
+      v
+Package Item Inspection
+      |
+      v
+DLC Content Validation
+      |
+      v
+Isolated Package Extraction
+      |
+      v
+Extracted Content Validation
+      |
+      v
+DTA Parsing and Song Selection
+      |
+      v
+Non-Destructive Asset Curation
+      |
+      v
+Pre-Repackaging Validation
+      |
+      v
+Native PKG Generation
+      |
+      v
+Package Integrity Verification
+```
+
+### Structural Validation
+
+Structural validation is responsible for inspecting the binary package format before variable-length package contents are interpreted.
+
+Initial protections include:
+
+- Package magic and platform validation.
+- Supported package release type validation.
+- Declared and actual package size comparison.
+- Metadata region boundary checks.
+- Package data region boundary checks.
+- Item table size validation.
+- Resource consumption limits.
+
+Initial application-level resource limits are:
+
+| Resource | Limit |
+|---|---:|
+| Package size | 32 GiB |
+| Package entries | 100,000 |
+| Metadata packets | 256 |
+| Metadata region | 1 MiB |
+
+These limits are application security policies rather than official PlayStation 3 package format restrictions.
+
+### Content Validation
+
+The application uses a restrictive, deny-by-default content policy based on observed Rock Band DLC package structures.
+
+Recognized content includes:
+
+- Song metadata.
+- Audio assets.
+- MIDI and encrypted MIDI assets.
+- Artwork and animation assets.
+- Vocal and vocabulary assets.
+- Song weight data.
+- Expected package metadata.
+- Recognized empty marker files.
+
+Generic binary extensions are subject to additional filename and directory restrictions.
+
+Unexpected executable filenames, unsupported item types, unsafe paths, and conflicting filesystem entries are rejected by the content validator.
+
+### Filesystem Protection
+
+Extraction and curation are designed to prevent package contents from modifying unrelated files or directories.
+
+The application incorporates path validation, symbolic link checks, exclusive file creation, and non-destructive asset processing.
+
+Private extraction workspaces, additional filesystem protections, and automatic failure cleanup are planned as part of the native package service.
+
+### Security Limitations
+
+Rock Band DLC Manager is not an antivirus application.
+
+Package validation and digest verification cannot guarantee that a package is free of malware, malicious game assets, or previously unknown vulnerabilities.
+
+Package digests provide integrity checks and should not be interpreted as proof of authenticity or trustworthiness.
+
+Users should only process packages obtained from trusted sources. The application is not intended to execute extracted package contents.
 
 ## Technology Stack
 
@@ -57,22 +266,79 @@ It also serves as an exploration of Python desktop application development, lega
 |---|---|
 | Python | Core application logic |
 | PySide6 / Qt | Desktop graphical interface |
-| SQLite | Local data persistence |
-| PkgLens | PS3 package management |
+| SQLite | Planned local data persistence |
+| PyKG | Native PS3 package extraction and generation |
+| PyCryptodome (`pycryptodomex`) | Cryptographic package processing |
 | Pytest | Automated testing |
+| pytest-cov | Test coverage reporting |
 | Ruff | Code linting and formatting |
 | Setuptools | Python project packaging |
 
+### Native Package Engine
+
+Early development utilized PkgLens for PS3 package inspection, extraction, and generation.
+
+Although PkgLens successfully extracted package contents, rebuilt packages encountered installation compatibility issues on physical PlayStation 3 hardware during testing.
+
+The project subsequently transitioned toward a native Python package engine based on PyKG.
+
+The vendored PyKG engine provides direct access to package parsing, extraction, cryptographic processing, and template-based package generation without requiring an external package management executable for the native workflow.
+
+The original PkgLens integration remains temporarily available during the migration and will be removed once native package service integration is complete.
+
 ## Architecture
 
-The application follows a modular architecture that separates core functionality from the presentation layer.
+The application follows a modular architecture that separates domain models, parsing, validation, package processing, and presentation.
 
-- **Models:** Structured domain objects representing songs and metadata.
+```text
+rock-band-dlc-manager/
+├── src/
+│   └── rbmanager/
+│       ├── models/
+│       │   ├── song.py
+│       │   ├── dta_document.py
+│       │   ├── package.py
+│       │   ├── curation_plan.py
+│       │   ├── validation_issue.py
+│       │   └── validation_result.py
+│       ├── parsers/
+│       │   └── dta.py
+│       ├── services/
+│       │   ├── curator.py
+│       │   ├── dta_writer.py
+│       │   ├── package_validator.py
+│       │   ├── package_structure_validator.py
+│       │   └── pkglens.py
+│       ├── vendor/
+│       │   └── pykg/
+│       │       ├── engine.py
+│       │       ├── LICENSE
+│       │       └── README.md
+│       ├── ui/
+│       └── __main__.py
+├── tests/
+│   ├── fixtures/
+│   ├── test_dta_parser.py
+│   ├── test_dta_writer.py
+│   ├── test_pkglens.py
+│   ├── test_pykg_security.py
+│   ├── test_package_validator.py
+│   └── test_package_structure_validator.py
+├── pyproject.toml
+├── README.md
+└── LICENSE
+```
+
+### Application Layers
+
+- **Models:** Structured domain objects representing songs, packages, DTA documents, curation plans, and validation results.
 - **Parsers:** DTA parsing, encoding detection, and metadata extraction.
-- **Services:** Package management and application-level operations.
+- **Services:** Package management, song curation, metadata generation, and security validation.
+- **Vendor:** Isolated third-party package processing functionality.
 - **UI:** Desktop interface and user interactions.
+- **Tests:** Automated regression tests for parsing, metadata preservation, package operations, and security policies.
 
-Core application logic is designed to operate independently of the graphical interface, improving testability, maintainability, and extensibility.
+Core application logic operates independently of the graphical interface, improving testability, maintainability, and extensibility.
 
 ## Development Setup
 
@@ -80,7 +346,9 @@ Core application logic is designed to operate independently of the graphical int
 
 - Python 3.12 or newer
 - Git
-- [PkgLens](https://github.com/primetime43/PkgLens) for package-related functionality
+- [PkgLens](https://github.com/primetime43/PkgLens), only when using the legacy package service during the native engine migration
+
+The native PyKG engine is included in the repository. A separate PyKG installation is not required.
 
 ### Installation
 
@@ -123,9 +391,33 @@ Alternatively:
 python -m rbmanager
 ```
 
-The current application entry point is a development placeholder.
+The current application entry point is a development placeholder. The desktop graphical interface has not yet been implemented.
 
 ## Testing
+
+Automated testing is a core component of the project's development process.
+
+The test suite covers:
+
+- DTA block extraction.
+- Song metadata parsing.
+- Character encoding detection.
+- Selective DTA generation.
+- Original song definition preservation.
+- Legacy package service operations.
+- Unsafe extraction path rejection.
+- Symbolic link rejection.
+- Windows reserved filename protection.
+- Unsupported package content rejection.
+- Executable filename rejection.
+- Duplicate package path detection.
+- File and directory collision detection.
+- Binary header validation.
+- Initial resource limit enforcement.
+
+Security tests use synthetic package headers and simulated package entries to evaluate malformed or prohibited input without requiring actual malicious software.
+
+Copyrighted game assets and DLC packages are not included in the test suite or repository.
 
 Run the automated test suite:
 
@@ -137,6 +429,24 @@ Run tests with coverage reporting:
 
 ```bash
 pytest --cov=rbmanager --cov-report=term-missing
+```
+
+Run the package content validation tests:
+
+```bash
+pytest tests/test_package_validator.py -v
+```
+
+Run the binary structure validation tests:
+
+```bash
+pytest tests/test_package_structure_validator.py -v
+```
+
+Run the extraction security tests:
+
+```bash
+pytest tests/test_pykg_security.py -v
 ```
 
 ### Code Quality
@@ -155,29 +465,142 @@ ruff format --check .
 
 ## Development Roadmap
 
+### Phase 1 — Project Foundation
+
 - [x] Project initialization
-- [x] Application architecture
+- [x] Modular application architecture
+- [x] Python development environment
+- [x] Automated testing infrastructure
+- [x] MIT licensing and project documentation
+
+### Phase 2 — Song Metadata
+
 - [x] Song domain model
 - [x] DTA block extraction
 - [x] Automatic encoding detection
 - [x] Song metadata parsing
-- [ ] Selective DTA generation
-- [ ] PkgLens integration
-- [ ] Package asset filtering
-- [ ] Package generation and verification
+- [x] Original song definition preservation
+- [x] Selective DTA generation
+- [x] Metadata encoding preservation
+
+### Phase 3 — Package Curation
+
+- [x] Initial PkgLens integration
+- [x] Package extraction
+- [x] Song asset directory identification
+- [x] Selective package asset filtering
+- [x] Package size estimation
+- [x] Storage savings calculations
+- [x] Non-destructive curation
+- [ ] Comprehensive automated curation tests
+
+### Phase 4 — Native Package Management
+
+- [x] Evaluate alternative package engines
+- [x] Vendor PyKG package engine
+- [x] Remove GUI dependencies from vendored engine
+- [x] Native package extraction
+- [x] Template-based package generation
+- [x] Package digest verification
+- [x] Initial physical PlayStation 3 compatibility testing
+- [ ] Native package service integration
+- [ ] Native package service regression tests
+- [ ] Remove legacy PkgLens integration
+- [ ] Verify third-party license inclusion in distributions
+
+### Phase 5 — Security and Validation
+
+- [x] Extraction path protection
+- [x] Exclusive file creation
+- [x] Symbolic link checks
+- [x] Windows reserved filename protection
+- [x] DLC content allowlist
+- [x] Package item flag validation
+- [x] Executable filename rejection
+- [x] Duplicate path detection
+- [x] File and directory collision detection
+- [x] Content validation regression tests
+- [x] Initial binary header validation
+- [x] Initial package resource limits
+- [x] Binary header regression tests
+- [ ] Complete metadata packet validation
+- [ ] Header and footer boundary validation
+- [ ] Encrypted item offset and length validation
+- [ ] Extraction resource consumption limits
+- [ ] File signature inspection
+- [ ] DTA asset reference validation
+- [ ] Private extraction workspaces
+- [ ] Automatic failure cleanup
+- [ ] Pre-repackaging validation
+- [ ] End-to-end security integration
+
+### Phase 6 — Desktop Application
+
 - [ ] SQLite song catalog
-- [ ] Desktop graphical interface
-- [ ] PlayStation 3 compatibility testing
+- [ ] Native PySide6 graphical interface
+- [ ] Package import workflow
+- [ ] Searchable song catalog
+- [ ] Song filtering and sorting
+- [ ] Individual song and artist selection
+- [ ] Package size and storage savings display
+- [ ] Package validation feedback
+- [ ] Package processing progress reporting
+- [ ] Curated package export workflow
+
+### Phase 7 — Distribution
+
+- [ ] Expanded package compatibility testing
+- [ ] End-to-end application testing
+- [ ] Cross-platform compatibility testing
+- [ ] User documentation
 - [ ] Standalone application distribution
+- [ ] Initial public release
 
 ## Design Principles
 
 - **Non-destructive:** Original DLC packages remain untouched.
 - **Metadata preservation:** Original song definitions are preserved rather than unnecessarily reconstructed.
+- **Security by design:** External packages are treated as untrusted input.
+- **Deny by default:** Unexpected package content is rejected rather than silently accepted.
+- **Defense in depth:** Independent validation layers reduce reliance on any single security mechanism.
 - **Data integrity:** Generated packages should be validated before installation.
+- **Resource awareness:** Package processing should operate within reasonable memory and storage limits.
 - **Modularity:** Core functionality remains independent of the graphical interface.
 - **Testability:** Application components are designed with automated testing in mind.
+- **Interoperability:** Generated packages should remain compatible with original hardware.
 - **Privacy:** Song catalogs and package processing remain local to the user's computer.
+- **Transparency:** Validation failures and unsupported content should be communicated clearly to the user.
+
+## Third-Party Software
+
+### PyKG
+
+Rock Band DLC Manager includes a modified version of the package processing engine from [PyKG](https://github.com/AphelionWasTaken/PyKG).
+
+- **Original author:** Aphelion
+- **License:** MIT
+- **Upstream commit:** `329b31128ebd02fc0803aff53c7640f27d11485b`
+
+Modifications include:
+
+- Removal of graphical interface dependencies.
+- Integration into the application's Python package structure.
+- Filesystem extraction hardening.
+- Additional package header information for structural validation.
+
+The upstream package construction and cryptographic algorithms are retained.
+
+The original license and integration documentation are maintained in:
+
+```text
+src/rbmanager/vendor/pykg/
+```
+
+### PkgLens
+
+[PkgLens](https://github.com/primetime43/PkgLens) was used during early development to explore PS3 package structures, inspect package metadata, extract package contents, and evaluate package generation compatibility.
+
+The legacy integration is being phased out in favor of the native PyKG engine.
 
 ## License
 
@@ -187,21 +610,31 @@ Copyright © 2026 Ben Leeth.
 
 This license applies to the application's original source code and documentation. Third-party software, game assets, and downloadable content remain subject to their respective licenses and copyrights.
 
+Vendored third-party source code retains its original copyright notices and applicable license terms.
+
 ## Disclaimer
 
 Rock Band DLC Manager is an independent, unofficial project and is not affiliated with, endorsed by, or sponsored by Harmonix, Epic Games, Sony Interactive Entertainment, or any associated rights holders.
 
-This project does not distribute copyrighted music, game assets, DLC packages, or license files. Users are responsible for ensuring they have the necessary rights to use and modify their content.
+This project does not distribute copyrighted music, game assets, DLC packages, or license files.
+
+The application is intended for the management and curation of content that users are legally entitled to possess and use. License and entitlement management is outside the scope of this project.
+
+Users are responsible for ensuring they have the necessary rights to use and modify their content.
+
+The application is provided without warranty. Users should maintain backups of original packages and exercise caution when processing or installing modified content.
 
 Rock Band and PlayStation are trademarks of their respective owners.
 
 ## Acknowledgments
 
-- The [PkgLens](https://github.com/primetime43/PkgLens) project for PS3 package management tooling.
+- Aphelion and the [PyKG](https://github.com/AphelionWasTaken/PyKG) project for native Python PS3 package processing functionality.
+- The [PkgLens](https://github.com/primetime43/PkgLens) project for PS3 package management tooling and its contribution to early development and format investigation.
 - The Rock Band community for its continued efforts to preserve and support legacy gaming experiences.
+- The PlayStation 3 homebrew community for its continued research into legacy hardware and software interoperability.
 
 ## Author
 
 **Ben Leeth**
 
-Developed as an independent software engineering project combining an interest in music, gaming, software development, and legacy hardware.
+Developed as an independent software engineering project combining an interest in music, gaming, software development, defensive engineering, and legacy hardware.
