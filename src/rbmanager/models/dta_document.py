@@ -3,7 +3,6 @@ from pathlib import Path
 
 from rbmanager.models.song import Song
 
-
 @dataclass(frozen=True, slots=True)
 class DtaDocument:
     source: Path

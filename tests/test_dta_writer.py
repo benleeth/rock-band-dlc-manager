@@ -3,7 +3,6 @@ import pytest
 from rbmanager.parsers.dta import DtaParser
 from rbmanager.services.dta_writer import DtaWriteError, DtaWriter
 
-
 @pytest.fixture
 def document(tmp_path):
     content = """
