@@ -45,7 +45,7 @@ def read_header(f) -> dict:
     if len(raw) < HDR_SIZE:
         raise ValueError("File too small to be a PKG")
 
-    (magic, revision, pkg_type, meta_offset, meta_count, header_size, item_count,
+    (magic, revision, pkg_type, meta_offset, meta_count, metadata_size, item_count,
      total_size, data_offset, data_size, content_id_raw, digest, riv) = struct.unpack(HDR_FMT, raw)
 
     if magic != PKG_MAGIC:
@@ -65,7 +65,7 @@ def read_header(f) -> dict:
         'release_type': revision,
         'meta_offset': meta_offset,
         'meta_count': meta_count,
-        'header_size': header_size,
+        'metadata_size': metadata_size,
         'total_size': total_size,
         'data_size': data_size,
         'package_type': pkg_type,
