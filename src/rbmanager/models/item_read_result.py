@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from rbmanager.models.package_item import PackageItem
@@ -7,6 +8,7 @@ from rbmanager.models.validation_result import ValidationResult
 class ItemReadResult:
     validation: ValidationResult
     items: tuple[PackageItem, ...] = ()
+    header: Mapping | None = None
 
     @property
     def is_valid(self) -> bool:

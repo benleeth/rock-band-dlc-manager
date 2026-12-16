@@ -39,11 +39,13 @@ def test_dlc_fixture_contains_file_payloads():
     header = engine.read_header(stream)
 
     expected_payloads = {
-        "ICON0.PNG": b"icon",
-        "PARAM.SFO": b"sfo",
-        "PS3LOGO.DAT": b"logo",
+        "ICON0.PNG": b"\x89PNG\r\n\x1a\n" + b"icon",
+        "PARAM.SFO": b"\x00PSF" + b"sfo",
+        "PS3LOGO.DAT": b"\x89PNG\r\n\x1a\n" + b"logo",
         "USRDIR/TESTPACK/songs/songs.dta": b"(test)",
-        "USRDIR/TESTPACK/songs/test/test.mogg": b"audio",
+        "USRDIR/TESTPACK/songs/test/test.mogg": (
+            b"\x0b\x00\x00\x00" + b"audio"
+        ),
     }
 
     for item in result.items:

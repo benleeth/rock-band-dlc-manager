@@ -253,3 +253,56 @@ def test_item_table_decrypted_once(reader, monkeypatch):
     assert result.is_valid
     assert result.item_count == 4
     assert table_reads == 1
+
+def test_validated_header_is_returned(reader):
+    result = reader.read(
+        build_named_package()
+    )
+
+    assert result.is_valid
+    assert result.header is not None
+    assert result.header["item_count"] == 4
+    assert result.header["data_offset"] == 320
+    assert result.header["data_size"] == 3680
+
+
+def test_validated_header_is_read_only(reader):
+    result = reader.read(
+        build_named_package()
+    )
+
+    assert result.header is not None
+
+    with pytest.raises(TypeError):
+        result.header["data_offset"] = 0
+
+
+def test_invalid_structure_exposes_no_header(reader):
+    result = reader.read(
+        build_package(magic=b"FAKE")
+    )
+
+    assert not result.is_valid
+    assert result.header is None
+
+
+def test_invalid_filename_exposes_no_header(reader):
+    result = reader.read(
+        build_named_package(
+            names=[b"USRDIR", b"\xff"]
+        )
+    )
+
+    assert not result.is_valid
+    assert result.header is None
+
+
+def test_invalid_item_table_exposes_no_header(reader):
+    result = reader.read(
+        build_named_package(
+            names=[b"USRDIR", b""]
+        )
+    )
+
+    assert not result.is_valid
+    assert result.header is None

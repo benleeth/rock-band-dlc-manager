@@ -10,6 +10,7 @@ from fixtures.packages import (
 )
 from rbmanager.services.package_inspector import PackageInspector
 from rbmanager.vendor.pykg import engine
+from rbmanager.services.package_payload_reader import PayloadReadError
 
 @pytest.fixture
 def inspector() -> PackageInspector:
@@ -344,3 +345,278 @@ def test_invalid_structure_skips_component_validation(
 
     assert not result.is_valid
     assert result.items == ()
+
+def test_inspector_returns_validated_header(inspector):
+    result = inspector.inspect(
+        build_dlc_package()
+    )
+
+    assert result.is_valid
+    assert result.header is not None
+    assert result.header["item_count"] == result.item_count
+    assert result.header["data_offset"] == 320
+    assert result.header["data_size"] == 3680
+
+
+def test_inspector_header_is_read_only(inspector):
+    result = inspector.inspect(
+        build_dlc_package()
+    )
+
+    assert result.header is not None
+
+    with pytest.raises(TypeError):
+        result.header["data_size"] = 0
+
+
+def test_inspector_preserves_header_identity(
+    inspector,
+    monkeypatch,
+):
+    stream = build_dlc_package()
+    read_result = inspector.reader.read(stream)
+
+    assert read_result.is_valid
+    assert read_result.header is not None
+
+    monkeypatch.setattr(
+        inspector.reader,
+        "read",
+        lambda stream: read_result,
+    )
+
+    result = inspector.inspect(stream)
+
+    assert result.is_valid
+    assert result.header is read_result.header
+
+
+def test_inspector_invalid_structure_exposes_no_header(
+    inspector,
+):
+    result = inspector.inspect(
+        build_package(magic=b"FAKE")
+    )
+
+    assert not result.is_valid
+    assert result.header is None
+
+
+def test_inspector_invalid_content_exposes_no_header(
+    inspector,
+):
+    result = inspector.inspect(
+        build_named_package(
+            names=[b"USRDIR", b"EBOOT.BIN"]
+        )
+    )
+
+    assert not result.is_valid
+    assert result.header is None
+
+
+def test_inspector_missing_components_exposes_no_header(
+    inspector,
+):
+    result = inspector.inspect(
+        build_dlc_package(
+            entries=[
+                (b"USRDIR", b"", 0x80000004),
+                (b"ICON0.PNG", b"icon", 0x80000003),
+            ]
+        )
+    )
+
+    assert not result.is_valid
+    assert result.header is None
+
+@pytest.mark.parametrize(
+    ("name", "payload"),
+    [
+        (b"ICON0.PNG", b"MZ" + bytes(6)),
+        (b"PARAM.SFO", b"FAKE"),
+        (b"PS3LOGO.DAT", b"NOTIMAGE"),
+        (
+            b"USRDIR/TESTPACK/songs/test/test.mogg",
+            b"FAKE",
+        ),
+    ],
+)
+def test_inspector_rejects_invalid_signature(
+    inspector,
+    name,
+    payload,
+):
+    entries = [
+        (b"ICON0.PNG", b"\x89PNG\r\n\x1a\n", 0x80000003),
+        (b"PARAM.SFO", b"\x00PSF", 0x80000003),
+        (b"PS3LOGO.DAT", b"\x89PNG\r\n\x1a\n", 0x80000003),
+        (b"USRDIR", b"", 0x80000004),
+        (
+            b"USRDIR/TESTPACK/songs/songs.dta",
+            b"(test)",
+            0x80000003,
+        ),
+        (
+            b"USRDIR/TESTPACK/songs/test/test.mogg",
+            b"\x0b\x00\x00\x00",
+            0x80000003,
+        ),
+    ]
+
+    entries = [
+        (
+            entry_name,
+            payload if entry_name == name else data,
+            flags,
+        )
+        for entry_name, data, flags in entries
+    ]
+
+    result = inspector.inspect(
+        build_dlc_package(entries=entries)
+    )
+
+    assert not result.is_valid
+    assert result.items == ()
+    assert result.header is None
+
+    assert any(
+        error.code == "invalid_file_signature"
+        and error.path == name.decode()
+        for error in result.validation.errors
+    )
+
+def test_inspector_rejects_payload_read_failure(
+    inspector,
+    monkeypatch,
+):
+    def failed_read(*args, **kwargs):
+        raise PayloadReadError("Incomplete payload.")
+
+    monkeypatch.setattr(
+        inspector.payload_reader,
+        "read_prefix",
+        failed_read,
+    )
+
+    result = inspector.inspect(
+        build_dlc_package()
+    )
+
+    assert not result.is_valid
+    assert result.items == ()
+    assert result.header is None
+
+    assert "payload_read_failed" in {
+        error.code
+        for error in result.validation.errors
+    }
+
+@pytest.mark.parametrize(
+    "package_factory",
+    [
+        lambda: build_package(magic=b"FAKE"),
+        lambda: build_named_package(
+            names=[b"USRDIR", b"EBOOT.BIN"]
+        ),
+        lambda: build_named_package(),
+    ],
+)
+def test_invalid_package_skips_signature_validation(
+    inspector,
+    monkeypatch,
+    package_factory,
+):
+    def unexpected_read(*args, **kwargs):
+        pytest.fail(
+            "Rejected packages must not trigger payload reads."
+        )
+
+    monkeypatch.setattr(
+        inspector.payload_reader,
+        "read_prefix",
+        unexpected_read,
+    )
+
+    result = inspector.inspect(package_factory())
+
+    assert not result.is_valid
+    assert result.items == ()
+    assert result.header is None
+
+def test_inspector_reads_only_required_prefixes(
+    inspector,
+    monkeypatch,
+):
+    original_read = inspector.payload_reader.read_prefix
+
+    reads = {}
+
+    def record_read(stream, header, item, size):
+        reads[item.name] = size
+
+        return original_read(
+            stream,
+            header,
+            item,
+            size,
+        )
+
+    monkeypatch.setattr(
+        inspector.payload_reader,
+        "read_prefix",
+        record_read,
+    )
+
+    result = inspector.inspect(
+        build_dlc_package()
+    )
+
+    assert result.is_valid
+
+    assert reads == {
+        "ICON0.PNG": 8,
+        "PARAM.SFO": 4,
+        "PS3LOGO.DAT": 8,
+        "USRDIR/TESTPACK/songs/test/test.mogg": 4,
+    }
+
+def test_signature_validation_reuses_validated_header(
+    inspector,
+    monkeypatch,
+):
+    stream = build_dlc_package()
+    read_result = inspector.reader.read(stream)
+
+    assert read_result.is_valid
+    assert read_result.header is not None
+
+    monkeypatch.setattr(
+        inspector.reader,
+        "read",
+        lambda stream: read_result,
+    )
+
+    original_read = inspector.payload_reader.read_prefix
+
+    def verify_header(stream, header, item, size):
+        assert header is read_result.header
+
+        return original_read(
+            stream,
+            header,
+            item,
+            size,
+        )
+
+    monkeypatch.setattr(
+        inspector.payload_reader,
+        "read_prefix",
+        verify_header,
+    )
+
+    result = inspector.inspect(stream)
+
+    assert result.is_valid
+    assert result.header is read_result.header

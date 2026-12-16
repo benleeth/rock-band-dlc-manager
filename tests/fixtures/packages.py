@@ -192,9 +192,21 @@ def build_dlc_package(
 ) -> BytesIO:
     if entries is None:
         entries = [
-            (b"ICON0.PNG", b"icon", 0x80000003),
-            (b"PARAM.SFO", b"sfo", 0x80000003),
-            (b"PS3LOGO.DAT", b"logo", 0x80000003),
+            (
+                b"ICON0.PNG",
+                b"\x89PNG\r\n\x1a\n" + b"icon",
+                0x80000003,
+            ),
+            (
+                b"PARAM.SFO",
+                b"\x00PSF" + b"sfo",
+                0x80000003,
+            ),
+            (
+                b"PS3LOGO.DAT",
+                b"\x89PNG\r\n\x1a\n" + b"logo",
+                0x80000003,
+            ),
             (b"USRDIR", b"", 0x80000004),
             (b"USRDIR/TESTPACK", b"", 0x80000004),
             (b"USRDIR/TESTPACK/songs", b"", 0x80000004),
@@ -210,7 +222,7 @@ def build_dlc_package(
             ),
             (
                 b"USRDIR/TESTPACK/songs/test/test.mogg",
-                b"audio",
+                b"\x0b\x00\x00\x00" + b"audio",
                 0x80000003,
             ),
         ]

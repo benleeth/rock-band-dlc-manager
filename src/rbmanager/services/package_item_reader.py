@@ -1,6 +1,7 @@
 import struct
 from typing import BinaryIO
 from unicodedata import category
+from types import MappingProxyType
 
 from rbmanager.models.item_read_result import ItemReadResult
 from rbmanager.models.package_item import PackageItem
@@ -128,4 +129,9 @@ class PackageItemReader:
         return ItemReadResult(
             validation=validation,
             items=tuple(items) if validation.is_valid else (),
+            header=(
+                MappingProxyType(dict(header))
+                if validation.is_valid
+                else None
+            ),
         )
