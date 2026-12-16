@@ -1,14 +1,13 @@
 import pytest
 
+from rbmanager.models.package_item import PackageItem
 from rbmanager.services.package_validator import PackageValidator
 
 @pytest.fixture
 def validator() -> PackageValidator:
     return PackageValidator()
 
-
 SONG_PATH = "USRDIR/TESTPACK/songs/afterlife"
-
 
 @pytest.mark.parametrize(
     ("name", "size", "flags"),
@@ -124,8 +123,8 @@ def test_prohibited_content(
 )
 def test_duplicate_paths(validator, first, second):
     items = [
-        (first, 0, 1024, 0x80000003),
-        (second, 1024, 1024, 0x80000003),
+        make_item(first, 0, 1024, 0x80000003),
+        make_item(second, 1024, 1024, 0x80000003),
     ]
 
     result = validator.validate_items(items)
@@ -137,9 +136,9 @@ def test_duplicate_paths(validator, first, second):
 
 def test_valid_package_items(validator):
     items = [
-        ("ICON0.PNG", 0, 1024, 0x80000003),
-        ("PARAM.SFO", 1024, 512, 0x80000003),
-        (f"{SONG_PATH}/afterlife.mogg", 1536, 4096, 0x80000003),
+        make_item("ICON0.PNG", 0, 1024, 0x80000003),
+        make_item("PARAM.SFO", 1024, 512, 0x80000003),
+        make_item(f"{SONG_PATH}/afterlife.mogg", 1536, 4096, 0x80000003),
     ]
 
     result = validator.validate_items(items)
@@ -151,9 +150,9 @@ def test_valid_package_items(validator):
 
 def test_multiple_validation_errors(validator):
     items = [
-        ("EBOOT.BIN", 0, 1024, 0x80000003),
-        ("../outside.txt", 1024, 1024, 0x80000003),
-        ("unknown.exe", 2048, 1024, 0x80000003),
+        make_item("EBOOT.BIN", 0, 1024, 0x80000003),
+        make_item("../outside.txt", 1024, 1024, 0x80000003),
+        make_item("unknown.exe", 2048, 1024, 0x80000003),
     ]
 
     result = validator.validate_items(items)
@@ -165,8 +164,8 @@ def test_multiple_validation_errors(validator):
 @pytest.mark.parametrize("reverse", [False, True])
 def test_file_directory_collision(validator, reverse):
     items = [
-        (f"{SONG_PATH}/gen.mogg", 0, 1024, 0x80000003),
-        (f"{SONG_PATH}/gen.mogg/another.mid", 1024, 512, 0x80000003),
+        make_item(f"{SONG_PATH}/gen.mogg", 0, 1024, 0x80000003),
+        make_item(f"{SONG_PATH}/gen.mogg/another.mid", 1024, 512, 0x80000003),
     ]
 
     if reverse:
@@ -182,8 +181,8 @@ def test_file_directory_collision(validator, reverse):
 
 def test_case_insensitive_path_collision(validator):
     items = [
-        (f"{SONG_PATH}/gen.mogg", 0, 1024, 0x80000003),
-        (f"{SONG_PATH}/GEN.MOGG/another.mid", 1024, 512, 0x80000003),
+        make_item(f"{SONG_PATH}/gen.mogg", 0, 1024, 0x80000003),
+        make_item(f"{SONG_PATH}/GEN.MOGG/another.mid", 1024, 512, 0x80000003),
     ]
 
     result = validator.validate_items(items)
@@ -196,13 +195,8 @@ def test_case_insensitive_path_collision(validator):
 
 def test_nested_path_collision(validator):
     items = [
-        (f"{SONG_PATH}/gen.mogg", 0, 1024, 0x80000003),
-        (
-            f"{SONG_PATH}/gen.mogg/nested/another.mid",
-            1024,
-            512,
-            0x80000003,
-        ),
+        make_item(f"{SONG_PATH}/gen.mogg", 0, 1024, 0x80000003),
+        make_item(f"{SONG_PATH}/gen.mogg/nested/another.mid", 1024, 512, 0x80000003),
     ]
 
     result = validator.validate_items(items)
@@ -215,18 +209,13 @@ def test_nested_path_collision(validator):
 
 def test_valid_directory_hierarchy(validator):
     items = [
-        ("USRDIR", 0, 0, 0x80000004),
-        ("USRDIR/TESTPACK", 0, 0, 0x80000004),
-        ("USRDIR/TESTPACK/songs", 0, 0, 0x80000004),
-        (SONG_PATH, 0, 0, 0x80000004),
-        (f"{SONG_PATH}/gen", 0, 0, 0x80000004),
-        (f"{SONG_PATH}/afterlife.mogg", 0, 1024, 0x80000003),
-        (
-            f"{SONG_PATH}/gen/afterlife_weights.bin",
-            1024,
-            512,
-            0x80000003,
-        ),
+        make_item("USRDIR", 0, 0, 0x80000004),
+        make_item("USRDIR/TESTPACK", 0, 0, 0x80000004),
+        make_item("USRDIR/TESTPACK/songs", 0, 0, 0x80000004),
+        make_item(SONG_PATH, 0, 0, 0x80000004),
+        make_item(f"{SONG_PATH}/gen", 0, 0, 0x80000004),
+        make_item(f"{SONG_PATH}/afterlife.mogg", 0, 1024, 0x80000003),
+        make_item(f"{SONG_PATH}/gen/afterlife_weights.bin", 1024, 512, 0x80000003),
     ]
 
     assert validator.validate_items(items).is_valid
@@ -234,7 +223,20 @@ def test_valid_directory_hierarchy(validator):
 
 def test_implicit_directories_allowed(validator):
     items = [
-        (f"{SONG_PATH}/afterlife.mogg", 0, 1024, 0x80000003),
+        make_item(f"{SONG_PATH}/afterlife.mogg", 0, 1024, 0x80000003),
     ]
 
     assert validator.validate_items(items).is_valid
+
+def make_item(
+    name: str,
+    offset: int = 0,
+    size: int = 0,
+    flags: int = 0x80000003,
+) -> PackageItem:
+    return PackageItem(
+        name=name,
+        data_offset=offset,
+        data_size=size,
+        flags=flags,
+    )

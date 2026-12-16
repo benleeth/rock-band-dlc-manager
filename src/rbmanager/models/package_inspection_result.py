@@ -1,0 +1,17 @@
+from dataclasses import dataclass
+
+from rbmanager.models.package_item import PackageItem
+from rbmanager.models.validation_result import ValidationResult
+
+@dataclass(frozen=True, slots=True)
+class PackageInspectionResult:
+    validation: ValidationResult
+    items: tuple[PackageItem, ...] = ()
+
+    @property
+    def is_valid(self) -> bool:
+        return self.validation.is_valid
+
+    @property
+    def item_count(self) -> int:
+        return len(self.items)

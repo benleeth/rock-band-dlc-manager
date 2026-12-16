@@ -1,6 +1,8 @@
 from pathlib import PurePosixPath, PureWindowsPath
 from unicodedata import normalize
+from collections.abc import Iterable
 
+from rbmanager.models.package_item import PackageItem
 from rbmanager.models.validation_issue import ValidationIssue
 from rbmanager.models.validation_result import ValidationResult
 
@@ -200,20 +202,26 @@ class PackageValidator:
 
     def validate_items(
         self,
-        items: list[tuple[str, int, int, int]],
+        items: Iterable[PackageItem],
     ) -> ValidationResult:
         errors: list[ValidationIssue] = []
         seen: dict[str, tuple[str, bool]] = {}
 
-        for name, _offset, size, flags in items:
-            item_errors = self.validate_item(name, size, flags)
+        for item in items:
+            name = item.name
+
+            item_errors = self.validate_item(
+                name,
+                item.data_size,
+                item.flags,
+            )
+
             errors.extend(item_errors)
 
             if not self.is_safe_path(name):
                 continue
 
             canonical = normalize("NFC", name).casefold()
-            is_directory = (flags & 0xFF) == 0x04
 
             if canonical in seen:
                 errors.append(
@@ -225,7 +233,10 @@ class PackageValidator:
                 )
                 continue
 
-            seen[canonical] = (name, is_directory)
+            seen[canonical] = (
+                name,
+                item.is_directory,
+            )
 
         for canonical, (name, _) in seen.items():
             for parent in PurePosixPath(canonical).parents:
