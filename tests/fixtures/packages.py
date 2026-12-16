@@ -185,3 +185,119 @@ def build_named_package(
     stream.seek(0)
 
     return stream
+
+def build_dlc_package(
+    entries: list[tuple[bytes, bytes, int]] | None = None,
+    **overrides,
+) -> BytesIO:
+    if entries is None:
+        entries = [
+            (b"ICON0.PNG", b"icon", 0x80000003),
+            (b"PARAM.SFO", b"sfo", 0x80000003),
+            (b"PS3LOGO.DAT", b"logo", 0x80000003),
+            (b"USRDIR", b"", 0x80000004),
+            (b"USRDIR/TESTPACK", b"", 0x80000004),
+            (b"USRDIR/TESTPACK/songs", b"", 0x80000004),
+            (
+                b"USRDIR/TESTPACK/songs/songs.dta",
+                b"(test)",
+                0x80000003,
+            ),
+            (
+                b"USRDIR/TESTPACK/songs/test",
+                b"",
+                0x80000004,
+            ),
+            (
+                b"USRDIR/TESTPACK/songs/test/test.mogg",
+                b"audio",
+                0x80000003,
+            ),
+        ]
+
+    def align(value: int) -> int:
+        return (value + 15) & ~15
+
+    table_size = len(entries) * engine.ITEM_RECORD_SIZE
+    position = table_size
+
+    name_regions = []
+    data_regions = []
+    records = []
+
+    # Allocate filename regions.
+
+    for name, _, _ in entries:
+        name_regions.append((position, name))
+        position = align(position + len(name))
+
+    # Allocate file payload regions.
+
+    for index, (name, data, flags) in enumerate(entries):
+        name_offset, _ = name_regions[index]
+
+        is_directory = (flags & 0xFF) == 0x04
+
+        if is_directory:
+            data_offset = 0
+            data_size = 0
+        else:
+            data_offset = position
+            data_size = len(data)
+
+            data_regions.append((data_offset, data))
+
+            position = align(position + data_size)
+
+        records.append(
+            (
+                name_offset,
+                len(name),
+                data_offset,
+                data_size,
+                flags,
+                0,
+            )
+        )
+
+    # Construct the decrypted package data region.
+
+    payload = bytearray(position)
+
+    for index, record in enumerate(records):
+        struct.pack_into(
+            engine.ITEM_FMT,
+            payload,
+            index * engine.ITEM_RECORD_SIZE,
+            *record,
+        )
+
+    for offset, name in name_regions:
+        payload[offset:offset + len(name)] = name
+
+    for offset, data in data_regions:
+        payload[offset:offset + len(data)] = data
+
+    # Construct the package header and encrypt the payload.
+
+    overrides["item_count"] = len(entries)
+
+    stream = build_package(**overrides)
+    header = engine.read_header(stream)
+
+    if len(payload) > header["data_size"]:
+        raise ValueError(
+            "Fixture payload exceeds package data region."
+        )
+
+    encrypted = engine.crypt_stream(
+        header,
+        bytes(payload),
+        0,
+    )
+
+    stream.seek(header["data_offset"])
+    stream.write(encrypted)
+    stream.seek(0)
+
+    return stream
