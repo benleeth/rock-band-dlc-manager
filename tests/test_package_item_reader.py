@@ -1,12 +1,13 @@
-import struct
-
 import pytest
 
 from rbmanager.models.package_item import PackageItem
 from rbmanager.services.package_item_reader import PackageItemReader
 from rbmanager.vendor.pykg import engine
 
-from test_package_structure_validator import build_package
+from fixtures.packages import (
+    build_named_package,
+    build_package,
+)
 
 @pytest.fixture
 def reader() -> PackageItemReader:
@@ -89,77 +90,6 @@ def test_package_item_properties(
     assert item.item_type == item_type
     assert item.is_directory == is_directory
     assert item.is_file == is_file
-
-def build_named_package(
-    names=None,
-    **overrides,
-):
-    if names is None:
-        names = [
-            b"USRDIR",
-            b"ICON0.PNG",
-            b"PARAM.SFO",
-            b"PS3LOGO.DAT",
-        ]
-
-    table_size = len(names) * engine.ITEM_RECORD_SIZE
-    position = table_size
-
-    records = []
-    name_regions = []
-
-    for index, name in enumerate(names):
-        flags = (
-            0x80000004
-            if index == 0
-            else 0x80000003
-        )
-
-        records.append(
-            (
-                position,
-                len(name),
-                0,
-                0,
-                flags,
-                0,
-            )
-        )
-
-        name_regions.append((position, name))
-
-        position += (len(name) + 15) & ~15
-
-    fields = {"item_count": len(records)}
-    fields.update(overrides)
-
-    stream = build_package(**fields)
-    header = engine.read_header(stream)
-
-    payload = bytearray(position)
-
-    for index, record in enumerate(records):
-        struct.pack_into(
-            engine.ITEM_FMT,
-            payload,
-            index * engine.ITEM_RECORD_SIZE,
-            *record,
-        )
-
-    for offset, name in name_regions:
-        payload[offset:offset + len(name)] = name
-
-    encrypted = engine.crypt_stream(
-        header,
-        bytes(payload),
-        0,
-    )
-
-    stream.seek(header["data_offset"])
-    stream.write(encrypted)
-    stream.seek(0)
-
-    return stream
 
 @pytest.mark.parametrize(
     "revision",
