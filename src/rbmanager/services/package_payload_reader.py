@@ -1,0 +1,95 @@
+from typing import BinaryIO
+from collections.abc import Mapping
+
+from rbmanager.models.package_item import PackageItem
+from rbmanager.vendor.pykg import engine
+
+class PayloadReadError(ValueError):
+    pass
+
+
+class PackagePayloadReader:
+    MAX_READ_SIZE = 8 * 1024**2
+
+    def read(
+        self,
+        stream: BinaryIO,
+        header: Mapping,
+        item: PackageItem,
+        *,
+        offset: int = 0,
+        size: int | None = None,
+    ) -> bytes:
+        if not item.is_file:
+            raise PayloadReadError(
+                "Cannot read a non-file package item."
+            )
+
+        if item.data_offset < 0 or item.data_size < 0:
+            raise PayloadReadError(
+                "Invalid item data region."
+            )
+
+        if offset < 0 or offset > item.data_size:
+            raise PayloadReadError(
+                "Read offset is outside the file payload."
+            )
+
+        remaining = item.data_size - offset
+
+        if size is None:
+            size = remaining
+
+        if size < 0:
+            raise PayloadReadError(
+                "Read size cannot be negative."
+            )
+
+        if size > remaining:
+            raise PayloadReadError(
+                "Read exceeds the file payload boundary."
+            )
+
+        if size > self.MAX_READ_SIZE:
+            raise PayloadReadError(
+                "Read exceeds the maximum permitted size."
+            )
+
+        if (
+            item.data_offset + item.data_size
+            > header["data_size"]
+        ):
+            raise PayloadReadError(
+                "File payload exceeds the package data region."
+            )
+
+        if size == 0:
+            return b""
+
+        data = engine.decrypt_region(
+            stream,
+            header,
+            item.data_offset + offset,
+            size,
+        )
+
+        if len(data) != size:
+            raise PayloadReadError(
+                "Decrypted payload is incomplete."
+            )
+
+        return data
+
+    def read_prefix(
+        self,
+        stream: BinaryIO,
+        header: Mapping,
+        item: PackageItem,
+        size: int,
+    ) -> bytes:
+        return self.read(
+            stream,
+            header,
+            item,
+            size=min(size, item.data_size),
+        )
