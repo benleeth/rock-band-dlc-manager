@@ -48,40 +48,27 @@ class PackageItemReader:
         return name
 
     def read(self, stream: BinaryIO) -> ItemReadResult:
-        structure = self.structure_validator.validate_item_table(
+        result = self.structure_validator.read_item_table(
             stream
         )
 
-        if not structure.is_valid:
+        structure = result.validation
+
+        if not result.is_valid:
             return ItemReadResult(validation=structure)
 
-        header = engine.read_header(stream)
+        header = result.header
+        table = result.table
+
+        if header is None:
+            raise RuntimeError(
+                "Validated item table is missing its header."
+            )
 
         errors: list[ValidationIssue] = []
         items: list[PackageItem] = []
 
         item_count = header["item_count"]
-        table_size = item_count * engine.ITEM_RECORD_SIZE
-
-        table = engine.decrypt_region(
-            stream,
-            header,
-            0,
-            table_size,
-        )
-
-        if len(table) != table_size:
-            return ItemReadResult(
-                validation=ValidationResult(
-                    errors=(
-                        ValidationIssue(
-                            "truncated_item_table",
-                            "Decrypted item table is incomplete.",
-                        ),
-                    ),
-                    warnings=structure.warnings,
-                )
-            )
 
         for index in range(item_count):
             (

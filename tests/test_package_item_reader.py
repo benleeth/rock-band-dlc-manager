@@ -222,3 +222,34 @@ def test_read_truncated_filename(reader, monkeypatch):
         error.code
         for error in result.validation.errors
     }
+
+def test_item_table_decrypted_once(reader, monkeypatch):
+    stream = build_named_package()
+    original_decrypt = engine.decrypt_region
+
+    table_reads = 0
+
+    def decrypt_region(stream, header, offset, size):
+        nonlocal table_reads
+
+        if offset == 0:
+            table_reads += 1
+
+        return original_decrypt(
+            stream,
+            header,
+            offset,
+            size,
+        )
+
+    monkeypatch.setattr(
+        engine,
+        "decrypt_region",
+        decrypt_region,
+    )
+
+    result = reader.read(stream)
+
+    assert result.is_valid
+    assert result.item_count == 4
+    assert table_reads == 1

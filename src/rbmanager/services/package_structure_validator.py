@@ -4,6 +4,7 @@ from typing import BinaryIO
 
 from rbmanager.models.validation_issue import ValidationIssue
 from rbmanager.models.validation_result import ValidationResult
+from rbmanager.models.item_table_result import ItemTableResult
 from rbmanager.vendor.pykg import engine
 
 class PackageStructureValidator:
@@ -241,10 +242,18 @@ class PackageStructureValidator:
         self,
         stream: BinaryIO,
     ) -> ValidationResult:
+        return self.read_item_table(stream).validation
+
+    def read_item_table(
+        self,
+        stream: BinaryIO,
+    ) -> ItemTableResult:
         metadata_result = self.validate_metadata(stream)
 
         if not metadata_result.is_valid:
-            return metadata_result
+            return ItemTableResult(
+                validation=metadata_result,
+            )
 
         header = engine.read_header(stream)
 
@@ -263,9 +272,11 @@ class PackageStructureValidator:
                 "unaligned_data_region",
                 "Package data region is not 16-byte aligned.",
             )
-            return ValidationResult(
-                errors=tuple(errors),
-                warnings=tuple(warnings),
+            return ItemTableResult(
+                validation=ValidationResult(
+                    errors=tuple(errors),
+                    warnings=tuple(warnings),
+                ),
             )
 
         table = engine.decrypt_region(
@@ -280,9 +291,11 @@ class PackageStructureValidator:
                 "truncated_item_table",
                 "Decrypted item table is incomplete.",
             )
-            return ValidationResult(
-                errors=tuple(errors),
-                warnings=tuple(warnings),
+            return ItemTableResult(
+                validation=ValidationResult(
+                    errors=tuple(errors),
+                    warnings=tuple(warnings),
+                ),
             )
 
         name_ranges: list[tuple[int, int, int]] = []
@@ -454,7 +467,13 @@ class PackageStructureValidator:
                     "or are interleaved.",
                 )
 
-        return ValidationResult(
+        validation = ValidationResult(
             errors=tuple(errors),
             warnings=tuple(warnings),
+        )
+
+        return ItemTableResult(
+            validation=validation,
+            header=header if validation.is_valid else None,
+            table=table if validation.is_valid else b"",
         )

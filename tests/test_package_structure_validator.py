@@ -516,3 +516,25 @@ def test_truncated_decrypted_item_table(
     assert "truncated_item_table" in {
         error.code for error in result.errors
     }
+
+def test_read_valid_item_table(validator):
+    result = validator.read_item_table(
+        build_item_package()
+    )
+
+    assert result.is_valid
+    assert result.header is not None
+    assert result.header["item_count"] == 4
+    assert len(result.table) == 4 * engine.ITEM_RECORD_SIZE
+
+
+def test_invalid_item_table_not_exposed(validator):
+    stream = build_modified_item_package(
+        1, 1, 0
+    )
+
+    result = validator.read_item_table(stream)
+
+    assert not result.is_valid
+    assert result.header is None
+    assert result.table == b""
