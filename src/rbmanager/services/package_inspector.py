@@ -20,6 +20,7 @@ from rbmanager.services.package_sfo_validator import PackageSfoValidator
 from rbmanager.services.package_signature_validator import (
     PackageSignatureValidator,
 )
+from rbmanager.services.package_target_validator import PackageTargetValidator
 from rbmanager.services.package_validator import PackageValidator
 
 
@@ -32,6 +33,7 @@ class PackageInspector:
         self.signature_validator = PackageSignatureValidator()
         self.sfo_parser = SfoParser()
         self.sfo_validator = PackageSfoValidator()
+        self.target_validator = PackageTargetValidator()
 
     def inspect(
         self,
@@ -48,8 +50,8 @@ class PackageInspector:
         content_result = self.validator.validate_items(read_result.items)
 
         validation = ValidationResult(
-            errors=(read_result.validation.errors + content_result.errors),
-            warnings=(read_result.validation.warnings + content_result.warnings),
+            errors=read_result.validation.errors + content_result.errors,
+            warnings=read_result.validation.warnings + content_result.warnings,
         )
 
         if not validation.is_valid:
@@ -61,8 +63,8 @@ class PackageInspector:
         component_result = self.component_validator.validate(read_result.items)
 
         validation = ValidationResult(
-            errors=(validation.errors + component_result.errors),
-            warnings=(validation.warnings + component_result.warnings),
+            errors=validation.errors + component_result.errors,
+            warnings=validation.warnings + component_result.warnings,
         )
 
         if not validation.is_valid:
@@ -77,8 +79,8 @@ class PackageInspector:
         )
 
         validation = ValidationResult(
-            errors=(validation.errors + signature_result.errors),
-            warnings=(validation.warnings + signature_result.warnings),
+            errors=validation.errors + signature_result.errors,
+            warnings=validation.warnings + signature_result.warnings,
         )
 
         if not validation.is_valid:
@@ -93,8 +95,38 @@ class PackageInspector:
         )
 
         validation = ValidationResult(
-            errors=(validation.errors + sfo_result.errors),
-            warnings=(validation.warnings + sfo_result.warnings),
+            errors=validation.errors + sfo_result.errors,
+            warnings=validation.warnings + sfo_result.warnings,
+        )
+
+        if not validation.is_valid:
+            return PackageInspectionResult(
+                validation=validation,
+            )
+
+        # Ensure validated metadata is available
+        if read_result.header is None or sfo_document is None:
+            return PackageInspectionResult(
+                validation=ValidationResult(
+                    errors=(
+                        ValidationIssue(
+                            "missing_validated_metadata",
+                            "Validated package metadata is unavailable.",
+                        ),
+                    ),
+                    warnings=validation.warnings,
+                ),
+            )
+
+        # Installation target consistency validation
+        target_result = self.target_validator.validate(
+            read_result.header["content_id"],
+            sfo_document,
+        )
+
+        validation = ValidationResult(
+            errors=validation.errors + target_result.errors,
+            warnings=validation.warnings + target_result.warnings,
         )
 
         if not validation.is_valid:
