@@ -1,16 +1,15 @@
 from typing import BinaryIO
 
+from rbmanager.models.item_read_result import ItemReadResult
 from rbmanager.models.package_inspection_result import (
     PackageInspectionResult,
 )
+from rbmanager.models.validation_issue import ValidationIssue
 from rbmanager.models.validation_result import ValidationResult
-from rbmanager.models.item_read_result import ItemReadResult
 from rbmanager.services.package_component_validator import (
     PackageComponentValidator,
 )
 from rbmanager.services.package_item_reader import PackageItemReader
-from rbmanager.services.package_validator import PackageValidator
-from rbmanager.models.validation_issue import ValidationIssue
 from rbmanager.services.package_payload_reader import (
     PackagePayloadReader,
     PayloadReadError,
@@ -18,6 +17,8 @@ from rbmanager.services.package_payload_reader import (
 from rbmanager.services.package_signature_validator import (
     PackageSignatureValidator,
 )
+from rbmanager.services.package_validator import PackageValidator
+
 
 class PackageInspector:
     def __init__(self) -> None:
@@ -39,19 +40,11 @@ class PackageInspector:
             )
 
         # Content policy validation
-        content_result = self.validator.validate_items(
-            read_result.items
-        )
+        content_result = self.validator.validate_items(read_result.items)
 
         validation = ValidationResult(
-            errors=(
-                read_result.validation.errors
-                + content_result.errors
-            ),
-            warnings=(
-                read_result.validation.warnings
-                + content_result.warnings
-            ),
+            errors=(read_result.validation.errors + content_result.errors),
+            warnings=(read_result.validation.warnings + content_result.warnings),
         )
 
         if not validation.is_valid:
@@ -60,19 +53,11 @@ class PackageInspector:
             )
 
         # Required component validation
-        component_result = self.component_validator.validate(
-            read_result.items
-        )
+        component_result = self.component_validator.validate(read_result.items)
 
         validation = ValidationResult(
-            errors=(
-                validation.errors
-                + component_result.errors
-            ),
-            warnings=(
-                validation.warnings
-                + component_result.warnings
-            ),
+            errors=(validation.errors + component_result.errors),
+            warnings=(validation.warnings + component_result.warnings),
         )
 
         if not validation.is_valid:
@@ -87,28 +72,14 @@ class PackageInspector:
         )
 
         validation = ValidationResult(
-            errors=(
-                validation.errors
-                + signature_result.errors
-            ),
-            warnings=(
-                validation.warnings
-                + signature_result.warnings
-            ),
+            errors=(validation.errors + signature_result.errors),
+            warnings=(validation.warnings + signature_result.warnings),
         )
 
         return PackageInspectionResult(
             validation=validation,
-            items=(
-                read_result.items
-                if validation.is_valid
-                else ()
-            ),
-            header=(
-                read_result.header
-                if validation.is_valid
-                else None
-            ),
+            items=(read_result.items if validation.is_valid else ()),
+            header=(read_result.header if validation.is_valid else None),
         )
 
     def _validate_signatures(
@@ -135,9 +106,7 @@ class PackageInspector:
             if not item.is_file:
                 continue
 
-            required = self.signature_validator.required_prefix_size(
-                item
-            )
+            required = self.signature_validator.required_prefix_size(item)
 
             prefix = b""
 

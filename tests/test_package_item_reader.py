@@ -1,17 +1,18 @@
 import pytest
-
-from rbmanager.models.package_item import PackageItem
-from rbmanager.services.package_item_reader import PackageItemReader
-from rbmanager.vendor.pykg import engine
-
 from fixtures.packages import (
     build_named_package,
     build_package,
 )
 
+from rbmanager.models.package_item import PackageItem
+from rbmanager.services.package_item_reader import PackageItemReader
+from rbmanager.vendor.pykg import engine
+
+
 @pytest.fixture
 def reader() -> PackageItemReader:
     return PackageItemReader()
+
 
 @pytest.mark.parametrize(
     ("raw", "expected"),
@@ -25,17 +26,18 @@ def reader() -> PackageItemReader:
             "USRDIR/TESTPACK/songs/songs.dta",
         ),
         (
-            "songs/café.mogg".encode("utf-8"),
+            "songs/café.mogg".encode(),
             "songs/café.mogg",
         ),
         (
-            "songs/日本語.mid".encode("utf-8"),
+            "songs/日本語.mid".encode(),
             "songs/日本語.mid",
         ),
     ],
 )
 def test_valid_filename(reader, raw, expected):
     assert reader.decode_filename(raw) == expected
+
 
 @pytest.mark.parametrize(
     "raw",
@@ -64,6 +66,7 @@ def test_invalid_filename(reader, raw):
     with pytest.raises(ValueError):
         reader.decode_filename(raw)
 
+
 @pytest.mark.parametrize(
     ("flags", "item_type", "is_directory", "is_file"),
     [
@@ -91,14 +94,13 @@ def test_package_item_properties(
     assert item.is_directory == is_directory
     assert item.is_file == is_file
 
+
 @pytest.mark.parametrize(
     "revision",
     [0x0000, 0x8000],
 )
 def test_read_valid_package(reader, revision):
-    result = reader.read(
-        build_named_package(revision=revision)
-    )
+    result = reader.read(build_named_package(revision=revision))
 
     assert result.is_valid
     assert result.item_count == 4
@@ -117,18 +119,20 @@ def test_read_valid_package(reader, revision):
     assert result.items[2].is_file
     assert result.items[3].is_file
 
+
 def test_read_unicode_filename(reader):
     result = reader.read(
         build_named_package(
             names=[
                 b"USRDIR",
-                "café.mid".encode("utf-8"),
+                "café.mid".encode(),
             ]
         )
     )
 
     assert result.is_valid
     assert result.items[1].name == "café.mid"
+
 
 @pytest.mark.parametrize(
     "invalid_name",
@@ -157,39 +161,27 @@ def test_read_invalid_filename(reader, invalid_name):
     assert result.item_count == 0
     assert result.items == ()
 
-    assert "invalid_filename" in {
-        error.code
-        for error in result.validation.errors
-    }
+    assert "invalid_filename" in {error.code for error in result.validation.errors}
+
 
 def test_read_invalid_header(reader):
-    result = reader.read(
-        build_package(magic=b"FAKE")
-    )
+    result = reader.read(build_package(magic=b"FAKE"))
 
     assert not result.is_valid
     assert result.items == ()
 
-    assert "invalid_header" in {
-        error.code
-        for error in result.validation.errors
-    }
+    assert "invalid_header" in {error.code for error in result.validation.errors}
 
 
 def test_read_invalid_item_table(reader):
-    stream = build_named_package(
-        names=[b"USRDIR", b""]
-    )
+    stream = build_named_package(names=[b"USRDIR", b""])
 
     result = reader.read(stream)
 
     assert not result.is_valid
     assert result.items == ()
 
-    assert "invalid_filename_size" in {
-        error.code
-        for error in result.validation.errors
-    }
+    assert "invalid_filename_size" in {error.code for error in result.validation.errors}
 
 
 def test_read_truncated_filename(reader, monkeypatch):
@@ -218,10 +210,8 @@ def test_read_truncated_filename(reader, monkeypatch):
     assert not result.is_valid
     assert result.items == ()
 
-    assert "truncated_filename" in {
-        error.code
-        for error in result.validation.errors
-    }
+    assert "truncated_filename" in {error.code for error in result.validation.errors}
+
 
 def test_item_table_decrypted_once(reader, monkeypatch):
     stream = build_named_package()
@@ -254,10 +244,9 @@ def test_item_table_decrypted_once(reader, monkeypatch):
     assert result.item_count == 4
     assert table_reads == 1
 
+
 def test_validated_header_is_returned(reader):
-    result = reader.read(
-        build_named_package()
-    )
+    result = reader.read(build_named_package())
 
     assert result.is_valid
     assert result.header is not None
@@ -267,9 +256,7 @@ def test_validated_header_is_returned(reader):
 
 
 def test_validated_header_is_read_only(reader):
-    result = reader.read(
-        build_named_package()
-    )
+    result = reader.read(build_named_package())
 
     assert result.header is not None
 
@@ -278,31 +265,21 @@ def test_validated_header_is_read_only(reader):
 
 
 def test_invalid_structure_exposes_no_header(reader):
-    result = reader.read(
-        build_package(magic=b"FAKE")
-    )
+    result = reader.read(build_package(magic=b"FAKE"))
 
     assert not result.is_valid
     assert result.header is None
 
 
 def test_invalid_filename_exposes_no_header(reader):
-    result = reader.read(
-        build_named_package(
-            names=[b"USRDIR", b"\xff"]
-        )
-    )
+    result = reader.read(build_named_package(names=[b"USRDIR", b"\xff"]))
 
     assert not result.is_valid
     assert result.header is None
 
 
 def test_invalid_item_table_exposes_no_header(reader):
-    result = reader.read(
-        build_named_package(
-            names=[b"USRDIR", b""]
-        )
-    )
+    result = reader.read(build_named_package(names=[b"USRDIR", b""]))
 
     assert not result.is_valid
     assert result.header is None

@@ -4,6 +4,7 @@ from pathlib import Path
 from rbmanager.models.dta_document import DtaDocument
 from rbmanager.models.song import Song
 
+
 class DtaParseError(ValueError):
     """Raised when a DTA document contains invalid syntax."""
 

@@ -3,11 +3,14 @@ import pytest
 from rbmanager.models.package_item import PackageItem
 from rbmanager.services.package_validator import PackageValidator
 
+
 @pytest.fixture
 def validator() -> PackageValidator:
     return PackageValidator()
 
+
 SONG_PATH = "USRDIR/TESTPACK/songs/afterlife"
+
 
 @pytest.mark.parametrize(
     ("name", "size", "flags"),
@@ -31,6 +34,7 @@ SONG_PATH = "USRDIR/TESTPACK/songs/afterlife"
 )
 def test_valid_item(validator, name, size, flags):
     assert validator.validate_item(name, size, flags) == ()
+
 
 @pytest.mark.parametrize(
     "name",
@@ -67,6 +71,7 @@ def test_unsafe_path(validator, name):
 
     assert errors
     assert errors[0].code == "unsafe_path"
+
 
 @pytest.mark.parametrize(
     ("name", "size", "flags", "expected_code"),
@@ -107,6 +112,7 @@ def test_prohibited_content(
 
     assert expected_code in {error.code for error in errors}
 
+
 @pytest.mark.parametrize(
     ("first", "second"),
     [
@@ -130,9 +136,8 @@ def test_duplicate_paths(validator, first, second):
     result = validator.validate_items(items)
 
     assert not result.is_valid
-    assert "duplicate_path" in {
-        error.code for error in result.errors
-    }
+    assert "duplicate_path" in {error.code for error in result.errors}
+
 
 def test_valid_package_items(validator):
     items = [
@@ -161,6 +166,7 @@ def test_multiple_validation_errors(validator):
     assert result.error_count == 3
     assert result.warning_count == 0
 
+
 @pytest.mark.parametrize("reverse", [False, True])
 def test_file_directory_collision(validator, reverse):
     items = [
@@ -174,9 +180,7 @@ def test_file_directory_collision(validator, reverse):
     result = validator.validate_items(items)
 
     assert not result.is_valid
-    assert "path_collision" in {
-        error.code for error in result.errors
-    }
+    assert "path_collision" in {error.code for error in result.errors}
 
 
 def test_case_insensitive_path_collision(validator):
@@ -188,9 +192,7 @@ def test_case_insensitive_path_collision(validator):
     result = validator.validate_items(items)
 
     assert not result.is_valid
-    assert "path_collision" in {
-        error.code for error in result.errors
-    }
+    assert "path_collision" in {error.code for error in result.errors}
 
 
 def test_nested_path_collision(validator):
@@ -202,9 +204,7 @@ def test_nested_path_collision(validator):
     result = validator.validate_items(items)
 
     assert not result.is_valid
-    assert "path_collision" in {
-        error.code for error in result.errors
-    }
+    assert "path_collision" in {error.code for error in result.errors}
 
 
 def test_valid_directory_hierarchy(validator):
@@ -227,6 +227,7 @@ def test_implicit_directories_allowed(validator):
     ]
 
     assert validator.validate_items(items).is_valid
+
 
 def make_item(
     name: str,

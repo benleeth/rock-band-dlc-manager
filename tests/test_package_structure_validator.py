@@ -2,11 +2,6 @@ import struct
 from io import BytesIO
 
 import pytest
-
-from rbmanager.services.package_structure_validator import (
-    PackageStructureValidator,
-)
-from rbmanager.vendor.pykg import engine
 from fixtures.packages import (
     build_item_package,
     build_modified_item_package,
@@ -14,9 +9,16 @@ from fixtures.packages import (
     replace_metadata_bytes,
 )
 
+from rbmanager.services.package_structure_validator import (
+    PackageStructureValidator,
+)
+from rbmanager.vendor.pykg import engine
+
+
 @pytest.fixture
 def validator() -> PackageStructureValidator:
     return PackageStructureValidator()
+
 
 def test_valid_debug_header(validator):
     stream = build_package()
@@ -31,6 +33,7 @@ def test_valid_retail_header(validator):
     stream = build_package(revision=0x8000)
 
     assert validator.validate_header(stream).is_valid
+
 
 @pytest.mark.parametrize(
     ("overrides", "expected_code"),
@@ -123,9 +126,8 @@ def test_malformed_header(
     result = validator.validate_header(stream)
 
     assert not result.is_valid
-    assert expected_code in {
-        error.code for error in result.errors
-    }
+    assert expected_code in {error.code for error in result.errors}
+
 
 @pytest.mark.parametrize("size", [0, 1, 4, 64, 127])
 def test_truncated_header(validator, size):
@@ -135,6 +137,7 @@ def test_truncated_header(validator, size):
 
     assert not result.is_valid
     assert result.errors[0].code == "truncated_header"
+
 
 def test_package_size_limit(validator, monkeypatch):
     monkeypatch.setattr(
@@ -170,6 +173,7 @@ def test_multiple_header_errors(validator):
         "size_mismatch",
     }.issubset(codes)
 
+
 @pytest.mark.parametrize(
     ("overrides", "expected_code"),
     [
@@ -200,14 +204,11 @@ def test_invalid_package_layout(
     overrides,
     expected_code,
 ):
-    result = validator.validate_header(
-        build_package(**overrides)
-    )
+    result = validator.validate_header(build_package(**overrides))
 
     assert not result.is_valid
-    assert expected_code in {
-        error.code for error in result.errors
-    }
+    assert expected_code in {error.code for error in result.errors}
+
 
 def test_valid_metadata(validator):
     result = validator.validate_metadata(build_package())
@@ -218,9 +219,7 @@ def test_valid_metadata(validator):
 
 
 def test_valid_retail_metadata(validator):
-    result = validator.validate_metadata(
-        build_package(revision=0x8000)
-    )
+    result = validator.validate_metadata(build_package(revision=0x8000))
 
     assert result.is_valid
     assert result.error_count == 0
@@ -228,14 +227,11 @@ def test_valid_retail_metadata(validator):
 
 
 def test_metadata_rejects_invalid_header(validator):
-    result = validator.validate_metadata(
-        build_package(magic=b"FAKE")
-    )
+    result = validator.validate_metadata(build_package(magic=b"FAKE"))
 
     assert not result.is_valid
-    assert "invalid_header" in {
-        error.code for error in result.errors
-    }
+    assert "invalid_header" in {error.code for error in result.errors}
+
 
 def test_duplicate_metadata_packet(validator):
     stream = replace_metadata_bytes(
@@ -247,9 +243,7 @@ def test_duplicate_metadata_packet(validator):
     result = validator.validate_metadata(stream)
 
     assert not result.is_valid
-    assert "duplicate_metadata_packet" in {
-        error.code for error in result.errors
-    }
+    assert "duplicate_metadata_packet" in {error.code for error in result.errors}
 
 
 def test_unknown_metadata_packet(validator):
@@ -262,9 +256,7 @@ def test_unknown_metadata_packet(validator):
     result = validator.validate_metadata(stream)
 
     assert not result.is_valid
-    assert "unsupported_metadata_packet" in {
-        error.code for error in result.errors
-    }
+    assert "unsupported_metadata_packet" in {error.code for error in result.errors}
 
 
 def test_invalid_metadata_packet_size(validator):
@@ -277,9 +269,7 @@ def test_invalid_metadata_packet_size(validator):
     result = validator.validate_metadata(stream)
 
     assert not result.is_valid
-    assert "invalid_metadata_packet_size" in {
-        error.code for error in result.errors
-    }
+    assert "invalid_metadata_packet_size" in {error.code for error in result.errors}
 
 
 def test_metadata_packet_out_of_bounds(validator):
@@ -292,31 +282,22 @@ def test_metadata_packet_out_of_bounds(validator):
     result = validator.validate_metadata(stream)
 
     assert not result.is_valid
-    assert "metadata_packet_out_of_bounds" in {
-        error.code for error in result.errors
-    }
+    assert "metadata_packet_out_of_bounds" in {error.code for error in result.errors}
 
 
 def test_truncated_metadata_packet_header(validator):
-    result = validator.validate_metadata(
-        build_package(meta_count=6)
-    )
+    result = validator.validate_metadata(build_package(meta_count=6))
 
     assert not result.is_valid
-    assert "truncated_metadata_packet" in {
-        error.code for error in result.errors
-    }
+    assert "truncated_metadata_packet" in {error.code for error in result.errors}
 
 
 def test_missing_required_metadata_packet(validator):
-    result = validator.validate_metadata(
-        build_package(meta_count=4)
-    )
+    result = validator.validate_metadata(build_package(meta_count=4))
 
     assert not result.is_valid
-    assert "missing_metadata_packet" in {
-        error.code for error in result.errors
-    }
+    assert "missing_metadata_packet" in {error.code for error in result.errors}
+
 
 def test_extended_metadata_with_padding(validator):
     metadata = (
@@ -350,14 +331,11 @@ def test_extended_metadata_with_padding(validator):
     assert result.error_count == 0
     assert result.warning_count == 1
 
-    assert result.warnings[0].code == (
-        "additional_metadata_bytes"
-    )
+    assert result.warnings[0].code == ("additional_metadata_bytes")
+
 
 def test_valid_debug_item_table(validator):
-    result = validator.validate_item_table(
-        build_item_package()
-    )
+    result = validator.validate_item_table(build_item_package())
 
     assert result.is_valid
     assert result.error_count == 0
@@ -365,9 +343,7 @@ def test_valid_debug_item_table(validator):
 
 
 def test_valid_retail_item_table(validator):
-    result = validator.validate_item_table(
-        build_item_package(revision=0x8000)
-    )
+    result = validator.validate_item_table(build_item_package(revision=0x8000))
 
     assert result.is_valid
     assert result.error_count == 0
@@ -375,9 +351,7 @@ def test_valid_retail_item_table(validator):
 
 
 def test_nonzero_directory_offset(validator):
-    stream = build_modified_item_package(
-        0, 2, 192
-    )
+    stream = build_modified_item_package(0, 2, 192)
 
     result = validator.validate_item_table(stream)
 
@@ -385,13 +359,12 @@ def test_nonzero_directory_offset(validator):
 
 
 def test_empty_file_shared_offset(validator):
-    stream = build_modified_item_package(
-        3, 2, 224
-    )
+    stream = build_modified_item_package(3, 2, 224)
 
     result = validator.validate_item_table(stream)
 
     assert result.is_valid
+
 
 @pytest.mark.parametrize(
     ("index", "field", "value", "expected_code"),
@@ -400,31 +373,25 @@ def test_empty_file_shared_offset(validator):
         (1, 1, 0, "invalid_filename_size"),
         (1, 1, 1025, "invalid_filename_size"),
         (1, 1, 0xFFFFFFFF, "invalid_filename_size"),
-
         # Filename alignment and boundaries.
         (1, 0, 145, "unaligned_filename_offset"),
         (1, 0, 64, "filename_overlaps_table"),
         (1, 0, 3680, "filename_out_of_bounds"),
         (1, 0, 0xFFFFFFFF, "filename_out_of_bounds"),
-
         # Reserved fields.
         (1, 5, 1, "invalid_reserved_field"),
         (1, 5, 0xFFFFFFFF, "invalid_reserved_field"),
-
         # Directory records.
         (0, 3, 16, "directory_contains_data"),
         (0, 2, 4096, "directory_offset_out_of_bounds"),
-
         # File sizes.
         (1, 3, 512 * 1024**2 + 1, "file_too_large"),
         (1, 3, 0xFFFFFFFFFFFFFFFF, "file_too_large"),
-
         # File alignment and boundaries.
         (1, 2, 193, "unaligned_file_offset"),
         (1, 2, 64, "file_overlaps_table"),
         (1, 2, 3680, "file_out_of_bounds"),
         (1, 2, 0xFFFFFFFFFFFFFFFF, "file_out_of_bounds"),
-
         # Overlapping regions.
         (2, 0, 144, "overlapping_filename_ranges"),
         (2, 2, 208, "overlapping_file_ranges"),
@@ -447,9 +414,8 @@ def test_invalid_item_record(
     result = validator.validate_item_table(stream)
 
     assert not result.is_valid
-    assert expected_code in {
-        error.code for error in result.errors
-    }
+    assert expected_code in {error.code for error in result.errors}
+
 
 def test_total_filename_size_limit(
     validator,
@@ -461,24 +427,17 @@ def test_total_filename_size_limit(
         32,
     )
 
-    result = validator.validate_item_table(
-        build_item_package()
-    )
+    result = validator.validate_item_table(build_item_package())
 
     assert not result.is_valid
-    assert "filename_storage_limit_exceeded" in {
-        error.code for error in result.errors
-    }
+    assert "filename_storage_limit_exceeded" in {error.code for error in result.errors}
+
 
 def test_item_table_rejects_invalid_header(validator):
-    result = validator.validate_item_table(
-        build_package(magic=b"FAKE")
-    )
+    result = validator.validate_item_table(build_package(magic=b"FAKE"))
 
     assert not result.is_valid
-    assert "invalid_header" in {
-        error.code for error in result.errors
-    }
+    assert "invalid_header" in {error.code for error in result.errors}
 
 
 def test_item_table_rejects_invalid_metadata(
@@ -493,9 +452,7 @@ def test_item_table_rejects_invalid_metadata(
     result = validator.validate_item_table(stream)
 
     assert not result.is_valid
-    assert "metadata_packet_out_of_bounds" in {
-        error.code for error in result.errors
-    }
+    assert "metadata_packet_out_of_bounds" in {error.code for error in result.errors}
 
 
 def test_truncated_decrypted_item_table(
@@ -513,14 +470,11 @@ def test_truncated_decrypted_item_table(
     result = validator.validate_item_table(stream)
 
     assert not result.is_valid
-    assert "truncated_item_table" in {
-        error.code for error in result.errors
-    }
+    assert "truncated_item_table" in {error.code for error in result.errors}
+
 
 def test_read_valid_item_table(validator):
-    result = validator.read_item_table(
-        build_item_package()
-    )
+    result = validator.read_item_table(build_item_package())
 
     assert result.is_valid
     assert result.header is not None
@@ -529,9 +483,7 @@ def test_read_valid_item_table(validator):
 
 
 def test_invalid_item_table_not_exposed(validator):
-    stream = build_modified_item_package(
-        1, 1, 0
-    )
+    stream = build_modified_item_package(1, 1, 0)
 
     result = validator.read_item_table(stream)
 

@@ -5,19 +5,24 @@ from rbmanager.models.package_item import PackageItem
 from rbmanager.models.validation_issue import ValidationIssue
 from rbmanager.models.validation_result import ValidationResult
 
-class PackageComponentValidator:
-    REQUIRED_ROOT_FILES = frozenset({
-        "ICON0.PNG",
-        "PARAM.SFO",
-        "PS3LOGO.DAT",
-    })
 
-    ALLOWED_EMPTY_EXTENSIONS = frozenset({
-        ".pan",
-        ".mid_ok",
-        ".mogg_ok",
-        ".bin_ok",
-    })
+class PackageComponentValidator:
+    REQUIRED_ROOT_FILES = frozenset(
+        {
+            "ICON0.PNG",
+            "PARAM.SFO",
+            "PS3LOGO.DAT",
+        }
+    )
+
+    ALLOWED_EMPTY_EXTENSIONS = frozenset(
+        {
+            ".pan",
+            ".mid_ok",
+            ".mogg_ok",
+            ".bin_ok",
+        }
+    )
 
     MAX_DTA_SIZE = 8 * 1024**2
 
@@ -29,26 +34,16 @@ class PackageComponentValidator:
 
         items = tuple(items)
 
-        files = {
-            item.name: item
-            for item in items
-            if item.is_file
-        }
+        files = {item.name: item for item in items if item.is_file}
 
-        directories = {
-            item.name
-            for item in items
-            if item.is_directory
-        }
+        directories = {item.name for item in items if item.is_directory}
 
         def reject(
             code: str,
             message: str,
             path: str | None = None,
         ) -> None:
-            errors.append(
-                ValidationIssue(code, message, path)
-            )
+            errors.append(ValidationIssue(code, message, path))
 
         # Required root files.
 
@@ -81,9 +76,7 @@ class PackageComponentValidator:
         # Locate songs.dta.
 
         dta_files = [
-            item
-            for item in files.values()
-            if PurePosixPath(item.name).name == "songs.dta"
+            item for item in files.values() if PurePosixPath(item.name).name == "songs.dta"
         ]
 
         if not dta_files:
@@ -118,9 +111,7 @@ class PackageComponentValidator:
         # Validate song assets.
 
         if len(dta_files) == 1:
-            songs_directory = PurePosixPath(
-                dta_files[0].name
-            ).parent
+            songs_directory = PurePosixPath(dta_files[0].name).parent
 
             assets = []
 

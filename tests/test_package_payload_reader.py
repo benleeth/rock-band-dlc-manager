@@ -1,8 +1,8 @@
 from dataclasses import replace
 
 import pytest
-
 from fixtures.packages import build_dlc_package
+
 from rbmanager.services.package_item_reader import PackageItemReader
 from rbmanager.services.package_payload_reader import (
     PackagePayloadReader,
@@ -33,12 +33,10 @@ def package():
 
     assert header is not None
 
-    items = {
-        item.name: item
-        for item in result.items
-    }
+    items = {item.name: item for item in result.items}
 
     return stream, header, items
+
 
 def test_read_complete_payload(reader, package):
     stream, header, items = package
@@ -117,6 +115,7 @@ def test_prefix_larger_than_payload(reader, package):
 
     assert result == b"icon"
 
+
 @pytest.mark.parametrize(
     ("offset", "size"),
     [
@@ -168,6 +167,7 @@ def test_directory_read_rejected(reader, package):
             items["USRDIR"],
         )
 
+
 @pytest.mark.parametrize(
     "changes",
     [
@@ -196,6 +196,7 @@ def test_invalid_item_region(
             item,
             size=1,
         )
+
 
 def test_read_size_limit(
     reader,
@@ -253,9 +254,7 @@ def test_empty_read_skips_decryption(
     stream, header, items = package
 
     def unexpected_decryption(*args, **kwargs):
-        pytest.fail(
-            "Empty reads must not trigger decryption."
-        )
+        pytest.fail("Empty reads must not trigger decryption.")
 
     monkeypatch.setattr(
         engine,
@@ -285,6 +284,7 @@ def test_read_at_end_of_payload(reader, package):
 
     assert result == b""
 
+
 def test_read_payload_from_inspection(reader):
     from rbmanager.services.package_inspector import (
         PackageInspector,
@@ -297,11 +297,7 @@ def test_read_payload_from_inspection(reader):
     assert result.is_valid
     assert result.header is not None
 
-    item = next(
-        item
-        for item in result.items
-        if item.name == "ICON0.PNG"
-    )
+    item = next(item for item in result.items if item.name == "ICON0.PNG")
 
     payload = reader.read(
         stream,

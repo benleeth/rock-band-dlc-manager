@@ -4,6 +4,7 @@ from rbmanager.models.package_item import PackageItem
 from rbmanager.models.validation_issue import ValidationIssue
 from rbmanager.models.validation_result import ValidationResult
 
+
 class PackageSignatureValidator:
     PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -20,12 +21,8 @@ class PackageSignatureValidator:
             bytes.fromhex("AF DE BE CB"),
             bytes.fromhex("AF DE BE CD"),
         ),
-        ".mogg": (
-            bytes.fromhex("0B 00 00 00"),
-        ),
-        ".pan": (
-            bytes.fromhex("50 02 3C 00"),
-        ),
+        ".mogg": (bytes.fromhex("0B 00 00 00"),),
+        ".pan": (bytes.fromhex("50 02 3C 00"),),
         ".png_ps3": (
             bytes.fromhex("01 04 08 00"),
             bytes.fromhex("01 08 18 00"),
@@ -37,17 +34,21 @@ class PackageSignatureValidator:
         ".mid": (b"MThd",),
     }
 
-    DEFERRED_EXTENSIONS = frozenset({
-        ".bin",
-        ".dta",
-    })
+    DEFERRED_EXTENSIONS = frozenset(
+        {
+            ".bin",
+            ".dta",
+        }
+    )
 
-    ALLOWED_EMPTY_EXTENSIONS = frozenset({
-        ".pan",
-        ".mid_ok",
-        ".mogg_ok",
-        ".bin_ok",
-    })
+    ALLOWED_EMPTY_EXTENSIONS = frozenset(
+        {
+            ".pan",
+            ".mid_ok",
+            ".mogg_ok",
+            ".bin_ok",
+        }
+    )
 
     @classmethod
     def expected_signatures(
@@ -138,10 +139,7 @@ class PackageSignatureValidator:
                 "Could not read the complete file signature.",
             )
 
-        if not any(
-            prefix.startswith(signature)
-            for signature in signatures
-        ):
+        if not any(prefix.startswith(signature) for signature in signatures):
             return reject(
                 "invalid_file_signature",
                 "File contents do not match the expected format.",

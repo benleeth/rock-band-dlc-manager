@@ -1,10 +1,12 @@
 from fixtures.packages import build_dlc_package
-from rbmanager.services.package_inspector import PackageInspector
+
 from rbmanager.services.package_component_validator import (
     PackageComponentValidator,
 )
-from rbmanager.vendor.pykg import engine
+from rbmanager.services.package_inspector import PackageInspector
 from rbmanager.services.package_item_reader import PackageItemReader
+from rbmanager.vendor.pykg import engine
+
 
 def test_dlc_fixture_passes_inspection():
     stream = build_dlc_package()
@@ -22,9 +24,7 @@ def test_dlc_fixture_passes_component_validation():
 
     assert inspection.is_valid
 
-    result = PackageComponentValidator().validate(
-        inspection.items
-    )
+    result = PackageComponentValidator().validate(inspection.items)
 
     assert result.is_valid
 
@@ -43,9 +43,7 @@ def test_dlc_fixture_contains_file_payloads():
         "PARAM.SFO": b"\x00PSF" + b"sfo",
         "PS3LOGO.DAT": b"\x89PNG\r\n\x1a\n" + b"logo",
         "USRDIR/TESTPACK/songs/songs.dta": b"(test)",
-        "USRDIR/TESTPACK/songs/test/test.mogg": (
-            b"\x0b\x00\x00\x00" + b"audio"
-        ),
+        "USRDIR/TESTPACK/songs/test/test.mogg": (b"\x0b\x00\x00\x00" + b"audio"),
     }
 
     for item in result.items:
@@ -66,6 +64,7 @@ def test_dlc_fixture_contains_file_payloads():
 
         assert actual == expected
 
+
 def test_dlc_fixture_custom_entries():
     stream = build_dlc_package(
         entries=[
@@ -79,10 +78,6 @@ def test_dlc_fixture_custom_entries():
     assert result.is_valid
     assert result.item_count == 2
 
-    item = next(
-        item
-        for item in result.items
-        if item.name == "ICON0.PNG"
-    )
+    item = next(item for item in result.items if item.name == "ICON0.PNG")
 
     assert item.data_size == len(b"custom icon")

@@ -4,15 +4,14 @@ import pytest
 
 from rbmanager.vendor.pykg.engine import safe_extract_path
 
+
 def test_safe_relative_path(tmp_path: Path):
     result = safe_extract_path(
         tmp_path,
         "USRDIR/songs/song/songs.dta",
     )
 
-    assert result == (
-        tmp_path / "USRDIR/songs/song/songs.dta"
-    ).resolve()
+    assert result == (tmp_path / "USRDIR/songs/song/songs.dta").resolve()
 
 
 def test_windows_separators(tmp_path: Path):
@@ -21,9 +20,7 @@ def test_windows_separators(tmp_path: Path):
         r"USRDIR\songs\songs.dta",
     )
 
-    assert result == (
-        tmp_path / "USRDIR/songs/songs.dta"
-    ).resolve()
+    assert result == (tmp_path / "USRDIR/songs/songs.dta").resolve()
 
 
 @pytest.mark.parametrize(

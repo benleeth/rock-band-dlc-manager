@@ -5,6 +5,7 @@ from pathlib import Path
 
 from rbmanager.models.package import Package
 
+
 class PkgLensError(RuntimeError):
     """Raised when a PkgLens operation fails."""
 

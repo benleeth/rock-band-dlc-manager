@@ -5,6 +5,7 @@ from rbmanager.services.package_signature_validator import (
     PackageSignatureValidator,
 )
 
+
 @pytest.fixture
 def validator() -> PackageSignatureValidator:
     return PackageSignatureValidator()
@@ -25,6 +26,7 @@ def make_item(
 
 def error_codes(result) -> set[str]:
     return {error.code for error in result.errors}
+
 
 @pytest.mark.parametrize(
     ("name", "prefix"),
@@ -59,6 +61,7 @@ def test_valid_signature(validator, name, prefix):
     assert result.error_count == 0
     assert validator.required_prefix_size(item) == len(prefix)
 
+
 @pytest.mark.parametrize(
     ("name", "prefix"),
     [
@@ -89,6 +92,7 @@ def test_invalid_signature(validator, name, prefix):
     assert not result.is_valid
     assert "invalid_file_signature" in error_codes(result)
     assert result.errors[0].path == name
+
 
 @pytest.mark.parametrize(
     ("name", "prefix"),
@@ -139,6 +143,7 @@ def test_png_requires_complete_signature(validator):
     assert not result.is_valid
     assert "invalid_file_signature" in error_codes(result)
 
+
 @pytest.mark.parametrize(
     "extension",
     [".pan", ".mid_ok", ".mogg_ok", ".bin_ok"],
@@ -175,6 +180,7 @@ def test_unexpected_empty_payload(validator, name):
     assert not result.is_valid
     assert "empty_payload" in error_codes(result)
 
+
 @pytest.mark.parametrize(
     ("name", "prefix"),
     [
@@ -204,6 +210,7 @@ def test_deferred_signature(validator, name, prefix):
     assert result.is_valid
     assert validator.required_prefix_size(item) == 0
 
+
 def test_directory_requires_no_signature(validator):
     item = make_item(
         "USRDIR",
@@ -218,9 +225,7 @@ def test_directory_requires_no_signature(validator):
 
 
 def test_unsupported_signature_type(validator):
-    item = make_item(
-        "USRDIR/TESTPACK/songs/test/test.unknown"
-    )
+    item = make_item("USRDIR/TESTPACK/songs/test/test.unknown")
 
     result = validator.validate(item, b"FAKE")
 

@@ -1,11 +1,11 @@
 import struct
-
 from typing import BinaryIO
 
+from rbmanager.models.item_table_result import ItemTableResult
 from rbmanager.models.validation_issue import ValidationIssue
 from rbmanager.models.validation_result import ValidationResult
-from rbmanager.models.item_table_result import ItemTableResult
 from rbmanager.vendor.pykg import engine
+
 
 class PackageStructureValidator:
     MAX_PACKAGE_SIZE = 32 * 1024**3
@@ -17,10 +17,12 @@ class PackageStructureValidator:
     MAX_TOTAL_FILENAME_SIZE = 32 * 1024**2
     ITEM_ALIGNMENT = 16
 
-    SUPPORTED_RELEASE_TYPES = frozenset({
-        0x0000,  # Debug
-        0x8000,  # Retail
-    })
+    SUPPORTED_RELEASE_TYPES = frozenset(
+        {
+            0x0000,  # Debug
+            0x8000,  # Retail
+        }
+    )
 
     KNOWN_METADATA_SIZES = {
         0x01: 4,
@@ -34,13 +36,15 @@ class PackageStructureValidator:
         0x09: 8,
     }
 
-    REQUIRED_METADATA_IDS = frozenset({
-        0x01,
-        0x02,
-        0x03,
-        0x04,
-        0x05,
-    })
+    REQUIRED_METADATA_IDS = frozenset(
+        {
+            0x01,
+            0x02,
+            0x03,
+            0x04,
+            0x05,
+        }
+    )
 
     def validate_header(self, stream: BinaryIO) -> ValidationResult:
         errors: list[ValidationIssue] = []
@@ -319,9 +323,7 @@ class PackageStructureValidator:
 
             label = f"Item {index + 1}"
 
-            is_directory = (
-                flags & 0xFF
-            ) == engine.FLAG_DIR
+            is_directory = (flags & 0xFF) == engine.FLAG_DIR
 
             # Filename size validation.
 
@@ -358,9 +360,7 @@ class PackageStructureValidator:
                 )
 
             if name_size:
-                name_ranges.append(
-                    (name_offset, name_end, index)
-                )
+                name_ranges.append((name_offset, name_end, index))
 
             # Reserved field validation.
 
@@ -420,9 +420,7 @@ class PackageStructureValidator:
                         f"{label}: file overlaps item table.",
                     )
 
-                file_ranges.append(
-                    (file_offset, file_end, index)
-                )
+                file_ranges.append((file_offset, file_end, index))
 
         # Aggregate filename resource limit.
 
@@ -452,19 +450,14 @@ class PackageStructureValidator:
         # Ensure filenames precede file payloads.
 
         if name_ranges and file_ranges:
-            names_end = max(
-                end for _, end, _ in name_ranges
-            )
+            names_end = max(end for _, end, _ in name_ranges)
 
-            files_start = min(
-                start for start, _, _ in file_ranges
-            )
+            files_start = min(start for start, _, _ in file_ranges)
 
             if names_end > files_start:
                 reject(
                     "interleaved_item_regions",
-                    "Filename and file data regions overlap "
-                    "or are interleaved.",
+                    "Filename and file data regions overlap or are interleaved.",
                 )
 
         validation = ValidationResult(

@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from rbmanager.models.validation_result import ValidationResult
 
+
 @dataclass(frozen=True, slots=True)
 class ItemTableResult:
     validation: ValidationResult

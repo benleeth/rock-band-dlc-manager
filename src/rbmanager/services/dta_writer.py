@@ -3,6 +3,7 @@ from pathlib import Path
 
 from rbmanager.models.dta_document import DtaDocument
 
+
 class DtaWriteError(ValueError):
     """Raised when a DTA document cannot be exported."""
 

@@ -1,77 +1,90 @@
+from collections.abc import Iterable
 from pathlib import PurePosixPath, PureWindowsPath
 from unicodedata import normalize
-from collections.abc import Iterable
 
 from rbmanager.models.package_item import PackageItem
 from rbmanager.models.validation_issue import ValidationIssue
 from rbmanager.models.validation_result import ValidationResult
 
+
 class PackageValidator:
-    WINDOWS_RESERVED_NAMES = frozenset({
-        "CON",
-        "PRN",
-        "AUX",
-        "NUL",
-        "CONIN$",
-        "CONOUT$",
-        *(f"COM{i}" for i in range(1, 10)),
-        *(f"LPT{i}" for i in range(1, 10)),
-        "COM¹",
-        "COM²",
-        "COM³",
-        "LPT¹",
-        "LPT²",
-        "LPT³",
-    })
+    WINDOWS_RESERVED_NAMES = frozenset(
+        {
+            "CON",
+            "PRN",
+            "AUX",
+            "NUL",
+            "CONIN$",
+            "CONOUT$",
+            *(f"COM{i}" for i in range(1, 10)),
+            *(f"LPT{i}" for i in range(1, 10)),
+            "COM¹",
+            "COM²",
+            "COM³",
+            "LPT¹",
+            "LPT²",
+            "LPT³",
+        }
+    )
 
-    ROOT_FILES = frozenset({
-        "ICON0.PNG",
-        "PARAM.SFO",
-        "PS3LOGO.DAT",
-    })
+    ROOT_FILES = frozenset(
+        {
+            "ICON0.PNG",
+            "PARAM.SFO",
+            "PS3LOGO.DAT",
+        }
+    )
 
-    ALLOWED_EXTENSIONS = frozenset({
-        ".mogg",
-        ".milo_ps3",
-        ".png_ps3",
-        ".voc",
-        ".xvocab",
-        ".usr",
-        ".vnn",
-        ".pan",
-        ".mid",
-    })
+    ALLOWED_EXTENSIONS = frozenset(
+        {
+            ".mogg",
+            ".milo_ps3",
+            ".png_ps3",
+            ".voc",
+            ".xvocab",
+            ".usr",
+            ".vnn",
+            ".pan",
+            ".mid",
+        }
+    )
 
-    MARKER_EXTENSIONS = frozenset({
-        ".mid_ok",
-        ".mogg_ok",
-        ".bin_ok",
-    })
+    MARKER_EXTENSIONS = frozenset(
+        {
+            ".mid_ok",
+            ".mogg_ok",
+            ".bin_ok",
+        }
+    )
 
-    ALLOWED_FLAGS = frozenset({
-        0x00000003,
-        0x80000002,
-        0x80000003,
-        0x80000004,
-    })
+    ALLOWED_FLAGS = frozenset(
+        {
+            0x00000003,
+            0x80000002,
+            0x80000003,
+            0x80000004,
+        }
+    )
 
-    EXECUTABLE_EXTENSIONS = frozenset({
-        ".exe",
-        ".dll",
-        ".self",
-        ".sprx",
-        ".elf",
-        ".app",
-        ".sh",
-        ".bat",
-        ".cmd",
-        ".ps1",
-        ".py",
-        ".js",
-        ".jar",
-        ".dylib",
-        ".so",
-    })
+    EXECUTABLE_EXTENSIONS = frozenset(
+        {
+            ".exe",
+            ".dll",
+            ".self",
+            ".sprx",
+            ".elf",
+            ".app",
+            ".sh",
+            ".bat",
+            ".cmd",
+            ".ps1",
+            ".py",
+            ".js",
+            ".jar",
+            ".dylib",
+            ".so",
+        }
+    )
 
     @classmethod
     def is_reserved_name(cls, name: str) -> bool:
@@ -188,8 +201,7 @@ class PackageValidator:
                 reject("invalid_marker", "Marker files must be empty.")
 
             if extension == ".bin_ok" and (
-                not filename.endswith("_weights.bin_ok")
-                or path.parent.name != "gen"
+                not filename.endswith("_weights.bin_ok") or path.parent.name != "gen"
             ):
                 reject("invalid_marker", "Unexpected binary marker file.")
 

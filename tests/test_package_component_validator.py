@@ -5,6 +5,7 @@ from rbmanager.services.package_component_validator import (
     PackageComponentValidator,
 )
 
+
 @pytest.fixture
 def validator() -> PackageComponentValidator:
     return PackageComponentValidator()
@@ -38,6 +39,7 @@ def valid_items() -> list[PackageItem]:
 def error_codes(result) -> set[str]:
     return {error.code for error in result.errors}
 
+
 def test_valid_components(validator, valid_items):
     result = validator.validate(valid_items)
 
@@ -57,15 +59,13 @@ def test_empty_package(validator):
     assert not result.is_valid
     assert result.error_count == 5
 
+
 @pytest.mark.parametrize(
     "name",
     ["ICON0.PNG", "PARAM.SFO", "PS3LOGO.DAT"],
 )
 def test_missing_root_file(validator, valid_items, name):
-    items = [
-        item for item in valid_items
-        if item.name != name
-    ]
+    items = [item for item in valid_items if item.name != name]
 
     result = validator.validate(items)
 
@@ -78,10 +78,7 @@ def test_missing_root_file(validator, valid_items, name):
     ["ICON0.PNG", "PARAM.SFO", "PS3LOGO.DAT"],
 )
 def test_empty_root_file(validator, valid_items, name):
-    items = [
-        make_item(name, 0) if item.name == name else item
-        for item in valid_items
-    ]
+    items = [make_item(name, 0) if item.name == name else item for item in valid_items]
 
     result = validator.validate(items)
 
@@ -90,10 +87,7 @@ def test_empty_root_file(validator, valid_items, name):
 
 
 def test_missing_usrdir(validator, valid_items):
-    items = [
-        item for item in valid_items
-        if item.name != "USRDIR"
-    ]
+    items = [item for item in valid_items if item.name != "USRDIR"]
 
     result = validator.validate(items)
 
@@ -102,21 +96,16 @@ def test_missing_usrdir(validator, valid_items):
 
 
 def test_usrdir_is_file(validator, valid_items):
-    items = [
-        make_item("USRDIR") if item.name == "USRDIR" else item
-        for item in valid_items
-    ]
+    items = [make_item("USRDIR") if item.name == "USRDIR" else item for item in valid_items]
 
     result = validator.validate(items)
 
     assert not result.is_valid
     assert "missing_usrdir" in error_codes(result)
 
+
 def test_missing_songs_dta(validator, valid_items):
-    items = [
-        item for item in valid_items
-        if not item.name.endswith("/songs.dta")
-    ]
+    items = [item for item in valid_items if not item.name.endswith("/songs.dta")]
 
     result = validator.validate(items)
 
@@ -125,9 +114,7 @@ def test_missing_songs_dta(validator, valid_items):
 
 
 def test_multiple_songs_dta(validator, valid_items):
-    valid_items.append(
-        make_item("USRDIR/OTHERPACK/songs/songs.dta")
-    )
+    valid_items.append(make_item("USRDIR/OTHERPACK/songs/songs.dta"))
 
     result = validator.validate(valid_items)
 
@@ -149,9 +136,7 @@ def test_invalid_dta_size(
     expected_code,
 ):
     items = [
-        make_item(item.name, size)
-        if item.name.endswith("/songs.dta")
-        else item
+        make_item(item.name, size) if item.name.endswith("/songs.dta") else item
         for item in valid_items
     ]
 
@@ -167,9 +152,7 @@ def test_invalid_dta_size(
 )
 def test_valid_dta_size(validator, valid_items, size):
     items = [
-        make_item(item.name, size)
-        if item.name.endswith("/songs.dta")
-        else item
+        make_item(item.name, size) if item.name.endswith("/songs.dta") else item
         for item in valid_items
     ]
 
@@ -177,11 +160,9 @@ def test_valid_dta_size(validator, valid_items, size):
 
     assert result.is_valid
 
+
 def test_missing_song_assets(validator, valid_items):
-    items = [
-        item for item in valid_items
-        if not item.name.endswith(".mogg")
-    ]
+    items = [item for item in valid_items if not item.name.endswith(".mogg")]
 
     result = validator.validate(items)
 
@@ -191,10 +172,7 @@ def test_missing_song_assets(validator, valid_items):
 
 def test_empty_song_assets(validator, valid_items):
     items = [
-        make_item(item.name, 0)
-        if item.name.endswith(".mogg")
-        else item
-        for item in valid_items
+        make_item(item.name, 0) if item.name.endswith(".mogg") else item for item in valid_items
     ]
 
     result = validator.validate(items)
@@ -205,14 +183,9 @@ def test_empty_song_assets(validator, valid_items):
 
 
 def test_assets_in_different_pack(validator, valid_items):
-    items = [
-        item for item in valid_items
-        if not item.name.endswith(".mogg")
-    ]
+    items = [item for item in valid_items if not item.name.endswith(".mogg")]
 
-    items.append(
-        make_item("USRDIR/OTHERPACK/songs/test/test.mogg")
-    )
+    items.append(make_item("USRDIR/OTHERPACK/songs/test/test.mogg"))
 
     result = validator.validate(items)
 
@@ -221,10 +194,7 @@ def test_assets_in_different_pack(validator, valid_items):
 
 
 def test_empty_markers_not_sufficient(validator, valid_items):
-    items = [
-        item for item in valid_items
-        if not item.name.endswith(".mogg")
-    ]
+    items = [item for item in valid_items if not item.name.endswith(".mogg")]
 
     items.append(
         make_item(
@@ -238,6 +208,7 @@ def test_empty_markers_not_sufficient(validator, valid_items):
     assert not result.is_valid
     assert "missing_song_assets" in error_codes(result)
     assert "unexpected_empty_file" not in error_codes(result)
+
 
 @pytest.mark.parametrize(
     "filename",

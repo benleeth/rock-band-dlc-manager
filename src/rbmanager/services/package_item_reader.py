@@ -1,7 +1,7 @@
 import struct
+from types import MappingProxyType
 from typing import BinaryIO
 from unicodedata import category
-from types import MappingProxyType
 
 from rbmanager.models.item_read_result import ItemReadResult
 from rbmanager.models.package_item import PackageItem
@@ -11,6 +11,7 @@ from rbmanager.services.package_structure_validator import (
     PackageStructureValidator,
 )
 from rbmanager.vendor.pykg import engine
+
 
 class PackageItemReader:
     def __init__(self) -> None:
@@ -27,31 +28,21 @@ class PackageItemReader:
         try:
             name = raw.decode("utf-8", errors="strict")
         except UnicodeDecodeError as exc:
-            raise ValueError(
-                "Filename contains invalid UTF-8."
-            ) from exc
+            raise ValueError("Filename contains invalid UTF-8.") from exc
 
         if "\ufffd" in name:
-            raise ValueError(
-                "Filename contains a replacement character."
-            )
+            raise ValueError("Filename contains a replacement character.")
 
         if any(category(char) == "Cc" for char in name):
-            raise ValueError(
-                "Filename contains control characters."
-            )
+            raise ValueError("Filename contains control characters.")
 
         if "\\" in name:
-            raise ValueError(
-                "Filename contains backslashes."
-            )
+            raise ValueError("Filename contains backslashes.")
 
         return name
 
     def read(self, stream: BinaryIO) -> ItemReadResult:
-        result = self.structure_validator.read_item_table(
-            stream
-        )
+        result = self.structure_validator.read_item_table(stream)
 
         structure = result.validation
 
@@ -62,9 +53,7 @@ class PackageItemReader:
         table = result.table
 
         if header is None:
-            raise RuntimeError(
-                "Validated item table is missing its header."
-            )
+            raise RuntimeError("Validated item table is missing its header.")
 
         errors: list[ValidationIssue] = []
         items: list[PackageItem] = []
@@ -129,9 +118,5 @@ class PackageItemReader:
         return ItemReadResult(
             validation=validation,
             items=tuple(items) if validation.is_valid else (),
-            header=(
-                MappingProxyType(dict(header))
-                if validation.is_valid
-                else None
-            ),
+            header=(MappingProxyType(dict(header)) if validation.is_valid else None),
         )

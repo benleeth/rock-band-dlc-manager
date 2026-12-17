@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from rbmanager.models.validation_issue import ValidationIssue
 
+
 @dataclass(frozen=True, slots=True)
 class ValidationResult:
     errors: tuple[ValidationIssue, ...] = ()

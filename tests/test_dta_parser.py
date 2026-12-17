@@ -2,6 +2,7 @@ import pytest
 
 from rbmanager.parsers.dta import DtaParseError, DtaParser
 
+
 @pytest.fixture
 def parser() -> DtaParser:
     return DtaParser()

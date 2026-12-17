@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from rbmanager.models.package_item import PackageItem
 from rbmanager.models.validation_result import ValidationResult
 
+
 @dataclass(frozen=True, slots=True)
 class ItemReadResult:
     validation: ValidationResult

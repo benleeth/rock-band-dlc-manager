@@ -1,35 +1,34 @@
 import struct
 
 import pytest
-
 from fixtures.packages import (
     build_dlc_package,
     build_named_package,
     build_package,
     replace_metadata_bytes,
 )
+
 from rbmanager.services.package_inspector import PackageInspector
-from rbmanager.vendor.pykg import engine
 from rbmanager.services.package_payload_reader import PayloadReadError
+from rbmanager.vendor.pykg import engine
+
 
 @pytest.fixture
 def inspector() -> PackageInspector:
     return PackageInspector()
 
+
 def test_inspect_valid_package(inspector):
-    result = inspector.inspect(
-        build_dlc_package()
-    )
+    result = inspector.inspect(build_dlc_package())
 
     assert result.is_valid
     assert result.item_count == 9
     assert result.validation.error_count == 0
     assert result.validation.warning_count == 0
 
+
 def test_inspect_valid_song_package(inspector):
-    result = inspector.inspect(
-        build_dlc_package()
-    )
+    result = inspector.inspect(build_dlc_package())
 
     assert result.is_valid
 
@@ -38,19 +37,15 @@ def test_inspect_valid_song_package(inspector):
     assert "USRDIR/TESTPACK/songs/songs.dta" in names
     assert "USRDIR/TESTPACK/songs/test/test.mogg" in names
 
+
 def test_inspect_invalid_header(inspector):
-    result = inspector.inspect(
-        build_package(magic=b"FAKE")
-    )
+    result = inspector.inspect(build_package(magic=b"FAKE"))
 
     assert not result.is_valid
     assert result.items == ()
     assert result.item_count == 0
 
-    assert "invalid_header" in {
-        error.code
-        for error in result.validation.errors
-    }
+    assert "invalid_header" in {error.code for error in result.validation.errors}
 
 
 def test_inspect_invalid_metadata(inspector):
@@ -65,26 +60,17 @@ def test_inspect_invalid_metadata(inspector):
     assert not result.is_valid
     assert result.items == ()
 
-    assert "metadata_packet_out_of_bounds" in {
-        error.code
-        for error in result.validation.errors
-    }
+    assert "metadata_packet_out_of_bounds" in {error.code for error in result.validation.errors}
 
 
 def test_inspect_invalid_filename(inspector):
-    result = inspector.inspect(
-        build_named_package(
-            names=[b"USRDIR", b"\xff"]
-        )
-    )
+    result = inspector.inspect(build_named_package(names=[b"USRDIR", b"\xff"]))
 
     assert not result.is_valid
     assert result.items == ()
 
-    assert "invalid_filename" in {
-        error.code
-        for error in result.validation.errors
-    }
+    assert "invalid_filename" in {error.code for error in result.validation.errors}
+
 
 @pytest.mark.parametrize(
     ("name", "expected_code"),
@@ -124,20 +110,14 @@ def test_inspect_prohibited_content(
     name,
     expected_code,
 ):
-    result = inspector.inspect(
-        build_named_package(
-            names=[b"USRDIR", b"ICON0.PNG", name]
-        )
-    )
+    result = inspector.inspect(build_named_package(names=[b"USRDIR", b"ICON0.PNG", name]))
 
     assert not result.is_valid
     assert result.items == ()
     assert result.item_count == 0
 
-    assert expected_code in {
-        error.code
-        for error in result.validation.errors
-    }
+    assert expected_code in {error.code for error in result.validation.errors}
+
 
 @pytest.mark.parametrize(
     "names",
@@ -147,17 +127,13 @@ def test_inspect_prohibited_content(
     ],
 )
 def test_inspect_duplicate_paths(inspector, names):
-    result = inspector.inspect(
-        build_named_package(names=names)
-    )
+    result = inspector.inspect(build_named_package(names=names))
 
     assert not result.is_valid
     assert result.items == ()
 
-    assert "duplicate_path" in {
-        error.code
-        for error in result.validation.errors
-    }
+    assert "duplicate_path" in {error.code for error in result.validation.errors}
+
 
 @pytest.mark.parametrize(
     "valid_components",
@@ -196,24 +172,20 @@ def test_inspect_preserves_metadata_warnings(
 
     assert result.validation.warning_count == 1
 
-    assert result.validation.warnings[0].code == (
-        "additional_metadata_bytes"
-    )
+    assert result.validation.warnings[0].code == ("additional_metadata_bytes")
 
     assert result.is_valid == valid_components
 
     if not valid_components:
         assert result.items == ()
 
+
 def test_invalid_structure_skips_content_validation(
     inspector,
     monkeypatch,
 ):
     def unexpected_validation(*args, **kwargs):
-        pytest.fail(
-            "Content validation must not run "
-            "after structural rejection."
-        )
+        pytest.fail("Content validation must not run after structural rejection.")
 
     monkeypatch.setattr(
         inspector.validator,
@@ -221,12 +193,11 @@ def test_invalid_structure_skips_content_validation(
         unexpected_validation,
     )
 
-    result = inspector.inspect(
-        build_package(magic=b"FAKE")
-    )
+    result = inspector.inspect(build_package(magic=b"FAKE"))
 
     assert not result.is_valid
     assert result.items == ()
+
 
 def test_inspector_decrypts_item_table_once(
     inspector,
@@ -261,6 +232,7 @@ def test_inspector_decrypts_item_table_once(
     assert result.is_valid
     assert table_reads == 1
 
+
 def test_inspect_missing_components(inspector):
     stream = build_dlc_package(
         entries=[
@@ -275,27 +247,19 @@ def test_inspect_missing_components(inspector):
     assert result.items == ()
     assert result.item_count == 0
 
-    codes = {
-        error.code
-        for error in result.validation.errors
-    }
+    codes = {error.code for error in result.validation.errors}
 
     assert "missing_root_file" in codes
     assert "missing_songs_dta" in codes
 
 
 def test_inspect_empty_components(inspector):
-    result = inspector.inspect(
-        build_named_package()
-    )
+    result = inspector.inspect(build_named_package())
 
     assert not result.is_valid
     assert result.items == ()
 
-    assert "empty_root_file" in {
-        error.code
-        for error in result.validation.errors
-    }
+    assert "empty_root_file" in {error.code for error in result.validation.errors}
 
 
 def test_invalid_content_skips_component_validation(
@@ -303,10 +267,7 @@ def test_invalid_content_skips_component_validation(
     monkeypatch,
 ):
     def unexpected_validation(*args, **kwargs):
-        pytest.fail(
-            "Component validation must not run "
-            "after content rejection."
-        )
+        pytest.fail("Component validation must not run after content rejection.")
 
     monkeypatch.setattr(
         inspector.component_validator,
@@ -314,24 +275,18 @@ def test_invalid_content_skips_component_validation(
         unexpected_validation,
     )
 
-    result = inspector.inspect(
-        build_named_package(
-            names=[b"USRDIR", b"EBOOT.BIN"]
-        )
-    )
+    result = inspector.inspect(build_named_package(names=[b"USRDIR", b"EBOOT.BIN"]))
 
     assert not result.is_valid
     assert result.items == ()
+
 
 def test_invalid_structure_skips_component_validation(
     inspector,
     monkeypatch,
 ):
     def unexpected_validation(*args, **kwargs):
-        pytest.fail(
-            "Component validation must not run "
-            "after structural rejection."
-        )
+        pytest.fail("Component validation must not run after structural rejection.")
 
     monkeypatch.setattr(
         inspector.component_validator,
@@ -339,17 +294,14 @@ def test_invalid_structure_skips_component_validation(
         unexpected_validation,
     )
 
-    result = inspector.inspect(
-        build_package(magic=b"FAKE")
-    )
+    result = inspector.inspect(build_package(magic=b"FAKE"))
 
     assert not result.is_valid
     assert result.items == ()
 
+
 def test_inspector_returns_validated_header(inspector):
-    result = inspector.inspect(
-        build_dlc_package()
-    )
+    result = inspector.inspect(build_dlc_package())
 
     assert result.is_valid
     assert result.header is not None
@@ -359,9 +311,7 @@ def test_inspector_returns_validated_header(inspector):
 
 
 def test_inspector_header_is_read_only(inspector):
-    result = inspector.inspect(
-        build_dlc_package()
-    )
+    result = inspector.inspect(build_dlc_package())
 
     assert result.header is not None
 
@@ -394,9 +344,7 @@ def test_inspector_preserves_header_identity(
 def test_inspector_invalid_structure_exposes_no_header(
     inspector,
 ):
-    result = inspector.inspect(
-        build_package(magic=b"FAKE")
-    )
+    result = inspector.inspect(build_package(magic=b"FAKE"))
 
     assert not result.is_valid
     assert result.header is None
@@ -405,11 +353,7 @@ def test_inspector_invalid_structure_exposes_no_header(
 def test_inspector_invalid_content_exposes_no_header(
     inspector,
 ):
-    result = inspector.inspect(
-        build_named_package(
-            names=[b"USRDIR", b"EBOOT.BIN"]
-        )
-    )
+    result = inspector.inspect(build_named_package(names=[b"USRDIR", b"EBOOT.BIN"]))
 
     assert not result.is_valid
     assert result.header is None
@@ -429,6 +373,7 @@ def test_inspector_missing_components_exposes_no_header(
 
     assert not result.is_valid
     assert result.header is None
+
 
 @pytest.mark.parametrize(
     ("name", "payload"),
@@ -473,19 +418,17 @@ def test_inspector_rejects_invalid_signature(
         for entry_name, data, flags in entries
     ]
 
-    result = inspector.inspect(
-        build_dlc_package(entries=entries)
-    )
+    result = inspector.inspect(build_dlc_package(entries=entries))
 
     assert not result.is_valid
     assert result.items == ()
     assert result.header is None
 
     assert any(
-        error.code == "invalid_file_signature"
-        and error.path == name.decode()
+        error.code == "invalid_file_signature" and error.path == name.decode()
         for error in result.validation.errors
     )
+
 
 def test_inspector_rejects_payload_read_failure(
     inspector,
@@ -500,26 +443,20 @@ def test_inspector_rejects_payload_read_failure(
         failed_read,
     )
 
-    result = inspector.inspect(
-        build_dlc_package()
-    )
+    result = inspector.inspect(build_dlc_package())
 
     assert not result.is_valid
     assert result.items == ()
     assert result.header is None
 
-    assert "payload_read_failed" in {
-        error.code
-        for error in result.validation.errors
-    }
+    assert "payload_read_failed" in {error.code for error in result.validation.errors}
+
 
 @pytest.mark.parametrize(
     "package_factory",
     [
         lambda: build_package(magic=b"FAKE"),
-        lambda: build_named_package(
-            names=[b"USRDIR", b"EBOOT.BIN"]
-        ),
+        lambda: build_named_package(names=[b"USRDIR", b"EBOOT.BIN"]),
         lambda: build_named_package(),
     ],
 )
@@ -529,9 +466,7 @@ def test_invalid_package_skips_signature_validation(
     package_factory,
 ):
     def unexpected_read(*args, **kwargs):
-        pytest.fail(
-            "Rejected packages must not trigger payload reads."
-        )
+        pytest.fail("Rejected packages must not trigger payload reads.")
 
     monkeypatch.setattr(
         inspector.payload_reader,
@@ -544,6 +479,7 @@ def test_invalid_package_skips_signature_validation(
     assert not result.is_valid
     assert result.items == ()
     assert result.header is None
+
 
 def test_inspector_reads_only_required_prefixes(
     inspector,
@@ -569,9 +505,7 @@ def test_inspector_reads_only_required_prefixes(
         record_read,
     )
 
-    result = inspector.inspect(
-        build_dlc_package()
-    )
+    result = inspector.inspect(build_dlc_package())
 
     assert result.is_valid
 
@@ -581,6 +515,7 @@ def test_inspector_reads_only_required_prefixes(
         "PS3LOGO.DAT": 8,
         "USRDIR/TESTPACK/songs/test/test.mogg": 4,
     }
+
 
 def test_signature_validation_reuses_validated_header(
     inspector,

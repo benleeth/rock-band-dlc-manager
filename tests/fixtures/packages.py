@@ -3,6 +3,7 @@ from io import BytesIO
 
 from rbmanager.vendor.pykg import engine
 
+
 def build_package(
     metadata: bytes | None = None,
     **overrides,
@@ -39,14 +40,10 @@ def build_package(
         *fields.values(),
     )
 
-    body = (
-        header
-        + bytes(engine.PKG_DIGEST_BLOCK)
-        + metadata
-        + bytes(engine.PKG_DIGEST_BLOCK)
-    )
+    body = header + bytes(engine.PKG_DIGEST_BLOCK) + metadata + bytes(engine.PKG_DIGEST_BLOCK)
 
     return BytesIO(body + bytes(4096 - len(body)))
+
 
 def replace_metadata_bytes(
     stream: BytesIO,
@@ -58,6 +55,7 @@ def replace_metadata_bytes(
     stream.seek(0)
 
     return stream
+
 
 def build_item_package(
     records=None,
@@ -80,10 +78,7 @@ def build_item_package(
     stream = build_package(**fields)
     header = engine.read_header(stream)
 
-    table = b"".join(
-        struct.pack(engine.ITEM_FMT, *record)
-        for record in records
-    )
+    table = b"".join(struct.pack(engine.ITEM_FMT, *record) for record in records)
 
     encrypted_table = engine.crypt_stream(
         header,
@@ -96,6 +91,7 @@ def build_item_package(
     stream.seek(0)
 
     return stream
+
 
 def build_modified_item_package(
     index: int,
@@ -114,6 +110,7 @@ def build_modified_item_package(
     records[index] = tuple(record)
 
     return build_item_package(records)
+
 
 def build_named_package(
     names=None,
@@ -134,11 +131,7 @@ def build_named_package(
     name_regions = []
 
     for index, name in enumerate(names):
-        flags = (
-            0x80000004
-            if index == 0
-            else 0x80000003
-        )
+        flags = 0x80000004 if index == 0 else 0x80000003
 
         records.append(
             (
@@ -172,7 +165,7 @@ def build_named_package(
         )
 
     for offset, name in name_regions:
-        payload[offset:offset + len(name)] = name
+        payload[offset : offset + len(name)] = name
 
     encrypted = engine.crypt_stream(
         header,
@@ -185,6 +178,7 @@ def build_named_package(
     stream.seek(0)
 
     return stream
+
 
 def build_dlc_package(
     entries: list[tuple[bytes, bytes, int]] | None = None,
@@ -285,10 +279,10 @@ def build_dlc_package(
         )
 
     for offset, name in name_regions:
-        payload[offset:offset + len(name)] = name
+        payload[offset : offset + len(name)] = name
 
     for offset, data in data_regions:
-        payload[offset:offset + len(data)] = data
+        payload[offset : offset + len(data)] = data
 
     # Construct the package header and encrypt the payload.
 
@@ -298,9 +292,7 @@ def build_dlc_package(
     header = engine.read_header(stream)
 
     if len(payload) > header["data_size"]:
-        raise ValueError(
-            "Fixture payload exceeds package data region."
-        )
+        raise ValueError("Fixture payload exceeds package data region.")
 
     encrypted = engine.crypt_stream(
         header,

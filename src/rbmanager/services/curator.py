@@ -37,11 +37,7 @@ class PackageCurator:
     def directory_size(path: Path) -> int:
         """Calculate the total size of files in a directory."""
 
-        return sum(
-            file.stat().st_size
-            for file in path.rglob("*")
-            if file.is_file()
-        )
+        return sum(file.stat().st_size for file in path.rglob("*") if file.is_file())
 
     @staticmethod
     def song_directory(dta_path: Path, song: Song) -> Path:
@@ -56,29 +52,17 @@ class PackageCurator:
             or len(asset_path.parts) < 3
             or asset_path.parts[0] != "songs"
         ):
-            raise CurationError(
-                f"Invalid asset path for {song.identifier}"
-            )
+            raise CurationError(f"Invalid asset path for {song.identifier}")
 
         songs_root = dta_path.parent.resolve()
 
-        directory = songs_root.joinpath(
-            *asset_path.parts[1:-1]
-        ).resolve()
+        directory = songs_root.joinpath(*asset_path.parts[1:-1]).resolve()
 
-        if (
-            directory == songs_root
-            or not directory.is_relative_to(songs_root)
-        ):
-            raise CurationError(
-                f"Unsafe asset path for {song.identifier}"
-            )
+        if directory == songs_root or not directory.is_relative_to(songs_root):
+            raise CurationError(f"Unsafe asset path for {song.identifier}")
 
         if not directory.is_dir():
-            raise CurationError(
-                f"Missing asset directory for {song.identifier}: "
-                f"{directory}"
-            )
+            raise CurationError(f"Missing asset directory for {song.identifier}: {directory}")
 
         return directory
 
@@ -102,39 +86,22 @@ class PackageCurator:
         unknown = selected - available
 
         if unknown:
-            raise CurationError(
-                f"Unknown song identifiers: {', '.join(sorted(unknown))}"
-            )
+            raise CurationError(f"Unknown song identifiers: {', '.join(sorted(unknown))}")
 
-        retained = tuple(
-            song
-            for song in document.songs
-            if song.identifier in selected
-        )
+        retained = tuple(song for song in document.songs if song.identifier in selected)
 
-        removed = tuple(
-            song
-            for song in document.songs
-            if song.identifier not in selected
-        )
+        removed = tuple(song for song in document.songs if song.identifier not in selected)
 
-        retained_directories = {
-            self.song_directory(dta_path, song)
-            for song in retained
-        }
+        retained_directories = {self.song_directory(dta_path, song) for song in retained}
 
-        removed_directories = {
-            self.song_directory(dta_path, song)
-            for song in removed
-        }
+        removed_directories = {self.song_directory(dta_path, song) for song in removed}
 
         removable = tuple(
             sorted(
                 directory
                 for directory in removed_directories
                 if not any(
-                    kept.is_relative_to(directory)
-                    or directory.is_relative_to(kept)
+                    kept.is_relative_to(directory) or directory.is_relative_to(kept)
                     for kept in retained_directories
                 )
             )
@@ -145,9 +112,7 @@ class PackageCurator:
             directory
             for directory in removable
             if not any(
-                directory != other
-                and directory.is_relative_to(other)
-                for other in removable
+                directory != other and directory.is_relative_to(other) for other in removable
             )
         )
 
@@ -158,10 +123,7 @@ class PackageCurator:
             removed_songs=removed,
             removed_directories=removable,
             original_size=self.directory_size(source),
-            removed_size=sum(
-                self.directory_size(directory)
-                for directory in removable
-            ),
+            removed_size=sum(self.directory_size(directory) for directory in removable),
         )
 
     def curate(
@@ -177,18 +139,13 @@ class PackageCurator:
             raise FileExistsError(destination)
 
         if destination.is_relative_to(plan.source):
-            raise CurationError(
-                "Destination cannot be inside the source directory"
-            )
+            raise CurationError("Destination cannot be inside the source directory")
 
         destination.parent.mkdir(parents=True, exist_ok=True)
 
         document = self.parser.parse_document(plan.dta_path)
 
-        selected = {
-            song.identifier
-            for song in plan.retained_songs
-        }
+        selected = {song.identifier for song in plan.retained_songs}
 
         # Recalculate the plan before modifying any files.
         plan = self.plan(plan.source, selected)
@@ -204,9 +161,7 @@ class PackageCurator:
                 target = destination / relative
 
                 if not target.resolve().is_relative_to(destination):
-                    raise CurationError(
-                        f"Unsafe removal target: {target}"
-                    )
+                    raise CurationError(f"Unsafe removal target: {target}")
 
                 if target.is_dir():
                     shutil.rmtree(target)
@@ -219,20 +174,13 @@ class PackageCurator:
             result = self.parser.parse_document(target_dta)
 
             if {song.identifier for song in result.songs} != selected:
-                raise CurationError(
-                    "Curated metadata verification failed"
-                )
+                raise CurationError("Curated metadata verification failed")
 
-            original_blocks = {
-                song.identifier: song.raw_dta
-                for song in plan.retained_songs
-            }
+            original_blocks = {song.identifier: song.raw_dta for song in plan.retained_songs}
 
             for song in result.songs:
                 if song.raw_dta != original_blocks[song.identifier]:
-                    raise CurationError(
-                        f"Metadata changed for {song.identifier}"
-                    )
+                    raise CurationError(f"Metadata changed for {song.identifier}")
 
                 self.song_directory(target_dta, song)
 

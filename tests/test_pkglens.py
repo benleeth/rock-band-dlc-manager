@@ -6,6 +6,7 @@ import pytest
 
 from rbmanager.services.pkglens import PkgLens, PkgLensError
 
+
 @pytest.fixture
 def pkglens():
     with patch(
