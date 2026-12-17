@@ -132,16 +132,21 @@ def test_inspector_rejects_sfo_read_failure(
     assert result.validation.errors[0].code == "sfo_read_failed"
 
 
-def test_inspector_bounds_sfo_read(inspector, monkeypatch):
+def test_inspector_bounds_metadata_reads(inspector, monkeypatch):
     original_read = inspector.payload_reader.read
     full_reads = []
+
+    allowed_reads = {
+        "PARAM.SFO": inspector.sfo_parser.MAX_FILE_SIZE,
+        "USRDIR/TESTPACK/songs/songs.dta": 8 * 1024 * 1024,
+    }
 
     def read(stream, header, item, *, offset=0, size=None):
         if size is None:
             full_reads.append(item.name)
 
-            assert item.name == "PARAM.SFO"
-            assert item.data_size <= inspector.sfo_parser.MAX_FILE_SIZE
+            assert item.name in allowed_reads
+            assert item.data_size <= allowed_reads[item.name]
 
         return original_read(
             stream,
@@ -160,7 +165,11 @@ def test_inspector_bounds_sfo_read(inspector, monkeypatch):
     result = inspector.inspect(build_dlc_package())
 
     assert result.is_valid
-    assert full_reads == ["PARAM.SFO"]
+
+    assert full_reads == [
+        "PARAM.SFO",
+        "USRDIR/TESTPACK/songs/songs.dta",
+    ]
 
 
 def test_inspector_rejects_oversized_sfo(inspector, monkeypatch):

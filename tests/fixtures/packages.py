@@ -4,6 +4,16 @@ from io import BytesIO
 from fixtures.sfo import build_sfo
 from rbmanager.vendor.pykg import engine
 
+DEFAULT_DTA_PAYLOAD = (
+    b"(test\n"
+    b'    (name "Test Song")\n'
+    b'    (artist "Test Artist")\n'
+    b"    (song\n"
+    b'        (name "songs/test/test")\n'
+    b"    )\n"
+    b")"
+)
+
 
 def build_package(
     metadata: bytes | None = None,
@@ -207,7 +217,7 @@ def build_dlc_package(
             (b"USRDIR/TESTPACK/songs", b"", 0x80000004),
             (
                 b"USRDIR/TESTPACK/songs/songs.dta",
-                b"(test)",
+                DEFAULT_DTA_PAYLOAD,
                 0x80000003,
             ),
             (b"USRDIR/TESTPACK/songs/test", b"", 0x80000004),
@@ -215,6 +225,11 @@ def build_dlc_package(
                 b"USRDIR/TESTPACK/songs/test/test.mogg",
                 b"\x0b\x00\x00\x00" + b"audio",
                 0x80000003,
+            ),
+            (
+                b"USRDIR/TESTPACK/songs/test/test.mid.edat",
+                b"NPD\x00" + b"midi",
+                0x80000002,
             ),
         ]
 

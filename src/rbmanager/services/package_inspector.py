@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import BinaryIO
 
 from rbmanager.models.item_read_result import ItemReadResult
@@ -5,9 +6,12 @@ from rbmanager.models.package_inspection_result import (
     PackageInspectionResult,
 )
 from rbmanager.models.sfo_document import SfoDocument
+from rbmanager.models.song import Song
 from rbmanager.models.validation_issue import ValidationIssue
 from rbmanager.models.validation_result import ValidationResult
+from rbmanager.parsers.dta import DtaParseError, DtaParser
 from rbmanager.parsers.sfo import SfoParseError, SfoParser
+from rbmanager.services.dta_content_validator import DtaContentValidator
 from rbmanager.services.package_component_validator import (
     PackageComponentValidator,
 )
@@ -22,18 +26,22 @@ from rbmanager.services.package_signature_validator import (
 )
 from rbmanager.services.package_target_validator import PackageTargetValidator
 from rbmanager.services.package_validator import PackageValidator
+from rbmanager.services.song_asset_validator import SongAssetValidator
 
 
 class PackageInspector:
     def __init__(self) -> None:
-        self.reader = PackageItemReader()
-        self.validator = PackageValidator()
+        self.asset_validator = SongAssetValidator()
         self.component_validator = PackageComponentValidator()
+        self.dta_parser = DtaParser()
+        self.dta_validator = DtaContentValidator()
         self.payload_reader = PackagePayloadReader()
-        self.signature_validator = PackageSignatureValidator()
+        self.reader = PackageItemReader()
         self.sfo_parser = SfoParser()
         self.sfo_validator = PackageSfoValidator()
+        self.signature_validator = PackageSignatureValidator()
         self.target_validator = PackageTargetValidator()
+        self.validator = PackageValidator()
 
     def inspect(
         self,
@@ -134,11 +142,30 @@ class PackageInspector:
                 validation=validation,
             )
 
+        # DTA content and song asset validation
+        dta_result, songs, dta_path, dta_encoding = self._validate_dta(
+            stream,
+            read_result,
+        )
+
+        validation = ValidationResult(
+            errors=validation.errors + dta_result.errors,
+            warnings=validation.warnings + dta_result.warnings,
+        )
+
+        if not validation.is_valid:
+            return PackageInspectionResult(
+                validation=validation,
+            )
+
         return PackageInspectionResult(
             validation=validation,
             items=read_result.items,
             header=read_result.header,
             sfo=sfo_document,
+            songs=songs,
+            dta_path=dta_path,
+            dta_encoding=dta_encoding,
         )
 
     def _validate_signatures(
@@ -296,3 +323,136 @@ class PackageInspector:
             validation,
             document if validation.is_valid else None,
         )
+
+    def _validate_dta(
+        self,
+        stream: BinaryIO,
+        read_result: ItemReadResult,
+    ) -> tuple[
+        ValidationResult,
+        tuple[Song, ...],
+        str | None,
+        str | None,
+    ]:
+        if read_result.header is None:
+            return (
+                ValidationResult(
+                    errors=(
+                        ValidationIssue(
+                            "missing_validated_header",
+                            "Validated package header is unavailable.",
+                        ),
+                    ),
+                ),
+                (),
+                None,
+                None,
+            )
+
+        dta_item = next(
+            (
+                item
+                for item in read_result.items
+                if item.is_file and PurePosixPath(item.name).name == "songs.dta"
+            ),
+            None,
+        )
+
+        if dta_item is None:
+            return (
+                ValidationResult(
+                    errors=(
+                        ValidationIssue(
+                            "missing_songs_dta",
+                            "Package contains no songs.dta file.",
+                        ),
+                    ),
+                ),
+                (),
+                None,
+                None,
+            )
+
+        try:
+            data = self.payload_reader.read(
+                stream,
+                read_result.header,
+                dta_item,
+            )
+        except (PayloadReadError, OSError) as exc:
+            return (
+                ValidationResult(
+                    errors=(
+                        ValidationIssue(
+                            "dta_read_failed",
+                            str(exc),
+                            dta_item.name,
+                        ),
+                    ),
+                ),
+                (),
+                None,
+                None,
+            )
+
+        try:
+            try:
+                content = data.decode("utf-8")
+                encoding = "utf-8"
+            except UnicodeDecodeError:
+                content = data.decode("cp1252")
+                encoding = "cp1252"
+        except UnicodeDecodeError:
+            return (
+                ValidationResult(
+                    errors=(
+                        ValidationIssue(
+                            "invalid_dta_encoding",
+                            "DTA could not be decoded as UTF-8 or CP1252.",
+                            dta_item.name,
+                        ),
+                    ),
+                ),
+                (),
+                None,
+                None,
+            )
+
+        try:
+            songs = tuple(self.dta_parser.parse(content))
+        except DtaParseError as exc:
+            return (
+                ValidationResult(
+                    errors=(
+                        ValidationIssue(
+                            "invalid_dta_structure",
+                            str(exc),
+                            dta_item.name,
+                        ),
+                    ),
+                ),
+                (),
+                None,
+                None,
+            )
+
+        content_result = self.dta_validator.validate(songs)
+
+        if not content_result.is_valid:
+            return content_result, (), None, None
+
+        asset_result = self.asset_validator.validate(
+            songs,
+            read_result.items,
+            dta_item.name,
+        )
+
+        validation = ValidationResult(
+            errors=content_result.errors + asset_result.errors,
+            warnings=content_result.warnings + asset_result.warnings,
+        )
+
+        if not validation.is_valid:
+            return validation, (), None, None
+
+        return validation, songs, dta_item.name, encoding

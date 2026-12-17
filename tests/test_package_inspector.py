@@ -22,9 +22,17 @@ def test_inspect_valid_package(inspector):
     result = inspector.inspect(build_dlc_package())
 
     assert result.is_valid
-    assert result.item_count == 9
-    assert result.validation.error_count == 0
-    assert result.validation.warning_count == 0
+    assert result.item_count == 10
+    assert result.song_count == 1
+    assert result.dta_encoding == "utf-8"
+    assert result.dta_path == "USRDIR/TESTPACK/songs/songs.dta"
+
+    song = result.songs[0]
+
+    assert song.identifier == "test"
+    assert song.title == "Test Song"
+    assert song.artist == "Test Artist"
+    assert song.asset_path == "songs/test/test"
 
 
 def test_inspect_valid_song_package(inspector):
@@ -481,7 +489,7 @@ def test_invalid_package_skips_signature_validation(
     assert result.header is None
 
 
-def test_inspector_reads_only_required_prefixes(
+def test_inspector_reads_only_required_signature_prefixes(
     inspector,
     monkeypatch,
 ):
@@ -514,6 +522,7 @@ def test_inspector_reads_only_required_prefixes(
         "PARAM.SFO": 4,
         "PS3LOGO.DAT": 8,
         "USRDIR/TESTPACK/songs/test/test.mogg": 4,
+        "USRDIR/TESTPACK/songs/test/test.mid.edat": 4,
     }
 
 

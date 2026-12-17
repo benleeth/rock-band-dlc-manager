@@ -1,4 +1,4 @@
-from fixtures.packages import build_dlc_package
+from fixtures.packages import DEFAULT_DTA_PAYLOAD, build_dlc_package
 from fixtures.sfo import build_sfo
 
 from rbmanager.services.package_component_validator import (
@@ -15,7 +15,7 @@ def test_dlc_fixture_passes_inspection():
     result = PackageInspector().inspect(stream)
 
     assert result.is_valid
-    assert result.item_count == 9
+    assert result.item_count == 10
 
 
 def test_dlc_fixture_passes_component_validation():
@@ -43,8 +43,9 @@ def test_dlc_fixture_contains_file_payloads():
         "ICON0.PNG": b"\x89PNG\r\n\x1a\n" + b"icon",
         "PARAM.SFO": build_sfo(),
         "PS3LOGO.DAT": b"\x89PNG\r\n\x1a\n" + b"logo",
-        "USRDIR/TESTPACK/songs/songs.dta": b"(test)",
+        "USRDIR/TESTPACK/songs/songs.dta": DEFAULT_DTA_PAYLOAD,
         "USRDIR/TESTPACK/songs/test/test.mogg": (b"\x0b\x00\x00\x00" + b"audio"),
+        "USRDIR/TESTPACK/songs/test/test.mid.edat": (b"NPD\x00" + b"midi"),
     }
 
     for item in result.items:
