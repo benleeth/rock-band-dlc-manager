@@ -1,4 +1,5 @@
 from fixtures.packages import build_dlc_package
+from fixtures.sfo import build_sfo
 
 from rbmanager.services.package_component_validator import (
     PackageComponentValidator,
@@ -40,7 +41,7 @@ def test_dlc_fixture_contains_file_payloads():
 
     expected_payloads = {
         "ICON0.PNG": b"\x89PNG\r\n\x1a\n" + b"icon",
-        "PARAM.SFO": b"\x00PSF" + b"sfo",
+        "PARAM.SFO": build_sfo(),
         "PS3LOGO.DAT": b"\x89PNG\r\n\x1a\n" + b"logo",
         "USRDIR/TESTPACK/songs/songs.dta": b"(test)",
         "USRDIR/TESTPACK/songs/test/test.mogg": (b"\x0b\x00\x00\x00" + b"audio"),

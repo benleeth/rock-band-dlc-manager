@@ -1,6 +1,7 @@
 import struct
 from io import BytesIO
 
+from fixtures.sfo import build_sfo
 from rbmanager.vendor.pykg import engine
 
 
@@ -193,7 +194,7 @@ def build_dlc_package(
             ),
             (
                 b"PARAM.SFO",
-                b"\x00PSF" + b"sfo",
+                build_sfo(),
                 0x80000003,
             ),
             (
@@ -209,11 +210,7 @@ def build_dlc_package(
                 b"(test)",
                 0x80000003,
             ),
-            (
-                b"USRDIR/TESTPACK/songs/test",
-                b"",
-                0x80000004,
-            ),
+            (b"USRDIR/TESTPACK/songs/test", b"", 0x80000004),
             (
                 b"USRDIR/TESTPACK/songs/test/test.mogg",
                 b"\x0b\x00\x00\x00" + b"audio",
