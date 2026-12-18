@@ -11,7 +11,7 @@ class PayloadReadError(ValueError):
 
 class PackagePayloadReader:
     MAX_READ_SIZE = 8 * 1024**2
-    DEFAULT_CHUNK_SIZE = 1024 * 1024
+    DEFAULT_CHUNK_SIZE = 256 * 1024
 
     def read(
         self,

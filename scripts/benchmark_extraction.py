@@ -26,6 +26,9 @@ EXPECTED_SONGS = 2101
 EXPECTED_ITEMS = 19940
 EXPECTED_FILES = 15672
 
+MIB = 1024**2
+GIB = 1024**3
+
 
 def peak_memory_mib():
     if resource is None:
@@ -34,7 +37,7 @@ def peak_memory_mib():
     usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 
     if sys.platform == "darwin":
-        return usage / 1024**2
+        return usage / MIB
 
     if sys.platform.startswith("linux"):
         return usage / 1024
@@ -42,11 +45,38 @@ def peak_memory_mib():
     return None
 
 
-def print_memory():
+def print_memory(initial_memory=None):
     memory = peak_memory_mib()
 
-    if memory is not None:
-        print(f"Peak process memory: {memory:.2f} MiB")
+    if memory is None:
+        print("Peak process memory: unavailable")
+        return
+
+    print(f"Peak process memory: {memory:.2f} MiB")
+
+    if initial_memory is not None:
+        increase = memory - initial_memory
+        print(f"Additional peak RSS: {increase:.2f} MiB")
+
+
+def discover_packages(source):
+    if source.is_file():
+        if source.suffix.lower() != ".pkg":
+            raise ValueError("Source file must be a .pkg file.")
+
+        return [source.resolve()]
+
+    if source.is_dir():
+        packages = sorted(
+            path for path in source.rglob("*") if path.is_file() and path.suffix.lower() == ".pkg"
+        )
+
+        if not packages:
+            raise ValueError("No PKG files found in source directory.")
+
+        return packages
+
+    raise ValueError("Source must be an existing PKG file or directory.")
 
 
 def verify_payloads(extractor, result):
@@ -109,7 +139,7 @@ def benchmark_package(source, extractor, manager):
     identity = extractor.identity_service.capture_path(source)
     existing_workspaces = set(manager.root.iterdir())
 
-    required_space = identity.size + 256 * 1024**2
+    required_space = identity.size + 256 * MIB
     free_space = shutil.disk_usage(manager.root).free
 
     if free_space < required_space:
@@ -126,7 +156,10 @@ def benchmark_package(source, extractor, manager):
         if "unexpected_location" not in str(exc):
             raise RuntimeError(f"Package rejected for unexpected reason: {exc}") from exc
 
-        extractor.identity_service.verify_path(source, identity)
+        extractor.identity_service.verify_path(
+            source,
+            identity,
+        )
 
         if set(manager.root.iterdir()) != existing_workspaces:
             raise RuntimeError("Rejected package left workspace artifacts.") from exc
@@ -150,9 +183,12 @@ def benchmark_package(source, extractor, manager):
 
         verification_time = perf_counter() - started
 
-        extractor.identity_service.verify_path(source, identity)
+        extractor.identity_service.verify_path(
+            source,
+            identity,
+        )
 
-        throughput = result.bytes_written / 1024**2 / extraction_time
+        throughput = result.bytes_written / MIB / extraction_time
 
         metrics = {
             "songs": result.song_count,
@@ -193,6 +229,26 @@ def benchmark_package(source, extractor, manager):
     return metrics
 
 
+def validate_inventory(totals):
+    expected = {
+        "accepted": EXPECTED_ACCEPTED,
+        "rejected": EXPECTED_REJECTED,
+        "songs": EXPECTED_SONGS,
+        "items": EXPECTED_ITEMS,
+        "files": EXPECTED_FILES,
+    }
+
+    mismatches = []
+
+    for key, expected_value in expected.items():
+        actual = totals[key]
+
+        if actual != expected_value:
+            mismatches.append(f"{key}: expected {expected_value}, got {actual}")
+
+    return mismatches
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Benchmark validated Rock Band PKG extraction.",
@@ -201,7 +257,7 @@ def main():
     parser.add_argument(
         "source",
         type=Path,
-        help="Directory containing the package inventory.",
+        help="Individual PKG file or directory containing packages.",
     )
 
     parser.add_argument(
@@ -211,16 +267,23 @@ def main():
         help="Temporary benchmark workspace root.",
     )
 
-    args = parser.parse_args()
-
-    if not args.source.is_dir():
-        parser.error("Source must be an existing directory.")
-
-    packages = sorted(
-        path for path in args.source.rglob("*") if path.is_file() and path.suffix.lower() == ".pkg"
+    parser.add_argument(
+        "--full-inventory",
+        action="store_true",
+        help="Enforce the original 23-package regression baseline.",
     )
 
-    if len(packages) != EXPECTED_PACKAGES:
+    args = parser.parse_args()
+
+    if args.full_inventory and not args.source.is_dir():
+        parser.error("--full-inventory requires a source directory.")
+
+    try:
+        packages = discover_packages(args.source)
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    if args.full_inventory and len(packages) != EXPECTED_PACKAGES:
         parser.error(f"Expected {EXPECTED_PACKAGES} packages, found {len(packages)}.")
 
     manager = WorkspaceManager(args.workspace)
@@ -242,13 +305,28 @@ def main():
     }
 
     failures = []
+    throughputs = []
+
+    initial_memory = peak_memory_mib()
+
+    if args.full_inventory:
+        mode = "Full inventory regression"
+    elif args.source.is_file():
+        mode = "Single package"
+    else:
+        mode = "Directory benchmark"
 
     print("ROCK BAND DLC EXTRACTION BENCHMARK")
+    print(f"Mode: {mode}")
     print(f"Source: {args.source.resolve()}")
     print(f"Packages: {len(packages)}")
-    print(f"Inventory size: {sum(path.stat().st_size for path in packages) / 1024**3:.2f} GiB")
 
-    print_memory()
+    inventory_size = sum(path.stat().st_size for path in packages)
+
+    print(f"Inventory size: {inventory_size / GIB:.2f} GiB")
+
+    if initial_memory is not None:
+        print(f"Initial peak RSS: {initial_memory:.2f} MiB")
 
     started = perf_counter()
 
@@ -278,12 +356,17 @@ def main():
         for key, value in metrics.items():
             totals[key] += value
 
+        throughput = metrics["bytes"] / MIB / metrics["extraction_time"]
+
+        throughputs.append((source.name, throughput))
+
     elapsed = perf_counter() - started
 
     print("\n" + "=" * 72)
     print("FINAL BENCHMARK SUMMARY")
     print("=" * 72)
 
+    print(f"Mode: {mode}")
     print(f"Packages examined: {len(packages)}")
     print(f"Accepted: {totals['accepted']}")
     print(f"Expected rejections: {totals['rejected']}")
@@ -293,7 +376,7 @@ def main():
     print(f"Files verified: {totals['files']:,}")
     print(f"Directories: {totals['directories']:,}")
     print(f"Bytes verified: {totals['bytes']:,}")
-    print(f"GiB verified: {totals['bytes'] / 1024**3:.2f}")
+    print(f"GiB verified: {totals['bytes'] / GIB:.2f}")
     print(f"Accepted-package warnings: {totals['warnings']}")
     print(f"Extraction time: {totals['extraction_time']:.3f}s")
     print(f"Verification time: {totals['verification_time']:.3f}s")
@@ -301,11 +384,26 @@ def main():
     print(f"Total elapsed minutes: {elapsed / 60:.2f}")
 
     if totals["extraction_time"] > 0:
-        throughput = totals["bytes"] / 1024**2 / totals["extraction_time"]
+        throughput = totals["bytes"] / MIB / totals["extraction_time"]
 
         print(f"Aggregate throughput: {throughput:.2f} MiB/s")
 
-    print_memory()
+    if len(throughputs) > 1:
+        fastest = max(
+            throughputs,
+            key=lambda entry: entry[1],
+        )
+
+        slowest = min(
+            throughputs,
+            key=lambda entry: entry[1],
+        )
+
+        print(f"Fastest package: {fastest[0]} ({fastest[1]:.2f} MiB/s)")
+
+        print(f"Slowest package: {slowest[0]} ({slowest[1]:.2f} MiB/s)")
+
+    print_memory(initial_memory)
 
     if failures:
         print("\nFAILED PACKAGES")
@@ -313,33 +411,32 @@ def main():
         for source, message in failures:
             print(f"  {source.name}: {message}")
 
-    expected = {
-        "accepted": EXPECTED_ACCEPTED,
-        "rejected": EXPECTED_REJECTED,
-        "songs": EXPECTED_SONGS,
-        "items": EXPECTED_ITEMS,
-        "files": EXPECTED_FILES,
-    }
-
     mismatches = []
 
-    for key, expected_value in expected.items():
-        actual = totals[key]
+    if args.full_inventory:
+        mismatches = validate_inventory(totals)
 
-        if actual != expected_value:
-            mismatches.append(f"{key}: expected {expected_value}, got {actual}")
+        if mismatches:
+            print("\nINVENTORY MISMATCHES")
 
-    if mismatches:
-        print("\nINVENTORY MISMATCHES")
-
-        for mismatch in mismatches:
-            print(f"  {mismatch}")
+            for mismatch in mismatches:
+                print(f"  {mismatch}")
 
     if failures or mismatches:
-        print("\nFULL COMPATIBILITY BENCHMARK FAILED")
+        if args.full_inventory:
+            print("\nFULL COMPATIBILITY BENCHMARK FAILED")
+        else:
+            print("\nEXTRACTION BENCHMARK FAILED")
+
         return 1
 
-    print("\nFULL COMPATIBILITY BENCHMARK SUCCESSFUL")
+    if args.full_inventory:
+        print("\nFULL COMPATIBILITY BENCHMARK SUCCESSFUL")
+    elif totals["accepted"] == 0:
+        print("\nEXPECTED REJECTION CHECK SUCCESSFUL")
+        print("No packages extracted.")
+    else:
+        print("\nEXTRACTION BENCHMARK SUCCESSFUL")
 
     return 0
 

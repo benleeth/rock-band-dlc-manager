@@ -7,24 +7,26 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from Cryptodome.Cipher import AES
 from Cryptodome.Util import Counter
+from Cryptodome.Util.strxor import strxor
 
-PKG_MAGIC = b'\x7fPKG'
-PKG_TYPE_PS3 = 0x0001
-PKG_RELEASE_TYPE_DEBUG = 0x0000
-PS3_NPDRM_KEY = bytes.fromhex('2e7b71d7c9c9a14ea3221f188828b8f8')
+CONTENT_ID_RE = re.compile(r'^[A-Z0-9]{6}-[A-Z0-9]{9}_[0-9]{2}-[A-Z0-9_]{16}$')
+CRYPT_CHUNK = 256 * 1024
+DEBUG_KEYSTREAM_BATCH_SIZE = 256 * 1024
 FLAG_DIR = 0x04
-ITEM_RECORD_SIZE = 0x20
 HDR_FMT = '>4sHHIIIIQQQ48s16s16s'
 HDR_SIZE = struct.calcsize(HDR_FMT)
 ITEM_FMT = '>IIQQII'
+ITEM_RECORD_SIZE = 0x20
 PKG_DIGEST_BLOCK = 0x40
 PKG_FOOTER_SIZE = 0x60
-TYPE_OVERWRITE = 0x80000000
-TYPE_NPDRM_SELF = 0x01
-TYPE_RAW = 0x03
-CRYPT_CHUNK = 512 * 1024
-CONTENT_ID_RE = re.compile(r'^[A-Z0-9]{6}-[A-Z0-9]{9}_[0-9]{2}-[A-Z0-9_]{16}$')
+PKG_MAGIC = b'\x7fPKG'
+PKG_RELEASE_TYPE_DEBUG = 0x0000
+PKG_TYPE_PS3 = 0x0001
+PS3_NPDRM_KEY = bytes.fromhex('2e7b71d7c9c9a14ea3221f188828b8f8')
 SAFE_FOLDER_RE = re.compile(r'[A-Za-z0-9_-]{1,32}')
+TYPE_NPDRM_SELF = 0x01
+TYPE_OVERWRITE = 0x80000000
+TYPE_RAW = 0x03
 
 @dataclass
 class PkgSettings:
@@ -313,17 +315,52 @@ def safe_extract_path(root: Path, name: str) -> Path:
 
     return destination
 
-def debug_keystream(key16: bytes, first_block: int, nbytes: int) -> bytes:
+def debug_keystream(
+    key16: bytes,
+    first_block: int,
+    nbytes: int,
+) -> bytes:
     n = (nbytes + 15) // 16
+
     buf = bytearray(64)
     buf[0:8] = buf[8:16] = key16[0:8]
     buf[16:24] = buf[24:32] = key16[8:16]
+
+    sha1 = hashlib.sha1
+    pack_into = struct.pack_into
+
+    blocks_per_batch = DEBUG_KEYSTREAM_BATCH_SIZE // 16
+
+    if n <= blocks_per_batch:
+        blocks = []
+
+        for i in range(n):
+            pack_into(">Q", buf, 56, first_block + i)
+            blocks.append(sha1(buf).digest()[:16])
+
+        return b"".join(blocks)[:nbytes]
+
     out = bytearray(n * 16)
-    sha1, pack_into = hashlib.sha1, struct.pack_into
-    for i in range(n):
-        pack_into('>Q', buf, 56, first_block + i)
-        out[i * 16:(i + 1) * 16] = sha1(buf).digest()[:16]
-    return bytes(out[:nbytes])
+
+    for batch_start in range(0, n, blocks_per_batch):
+        batch_end = min(
+            batch_start + blocks_per_batch,
+            n,
+        )
+
+        blocks = []
+
+        for i in range(batch_start, batch_end):
+            pack_into(">Q", buf, 56, first_block + i)
+            blocks.append(sha1(buf).digest()[:16])
+
+        out[batch_start * 16:batch_end * 16] = b"".join(
+            blocks
+        )
+
+        del blocks
+
+    return bytes(out)[:nbytes]
 
 def get_debug_keystream_block(key16: bytes, block_index: int) -> bytes:
     return debug_keystream(key16, block_index, 16)
@@ -331,17 +368,36 @@ def get_debug_keystream_block(key16: bytes, block_index: int) -> bytes:
 def crypt_stream(hdr: dict, data: bytes, stream_pos: int) -> bytes:
     if stream_pos % 16 or len(data) % 16:
         raise ValueError("crypt_stream needs 16-byte aligned position and length")
+
     if not data:
-        return b''
+        return b""
+
     block_index = stream_pos // 16
 
-    if hdr['release_type'] == PKG_RELEASE_TYPE_DEBUG:
-        keystream = debug_keystream(hdr['qa_digest'], block_index, len(data))
-        return (int.from_bytes(data, 'big') ^ int.from_bytes(keystream, 'big')).to_bytes(len(data), 'big')
+    if hdr["release_type"] == PKG_RELEASE_TYPE_DEBUG:
+        keystream = debug_keystream(
+            hdr["qa_digest"],
+            block_index,
+            len(data),
+        )
 
-    ctr_val = (int.from_bytes(hdr['iv'], 'big') + block_index) & ((1 << 128) - 1)
-    ctr = Counter.new(128, initial_value=ctr_val, allow_wraparound=True)
-    return AES.new(PS3_NPDRM_KEY, AES.MODE_CTR, counter=ctr).encrypt(data)
+        return strxor(data, keystream)
+
+    ctr_val = (
+        int.from_bytes(hdr["iv"], "big") + block_index
+    ) & ((1 << 128) - 1)
+
+    ctr = Counter.new(
+        128,
+        initial_value=ctr_val,
+        allow_wraparound=True,
+    )
+
+    return AES.new(
+        PS3_NPDRM_KEY,
+        AES.MODE_CTR,
+        counter=ctr,
+    ).encrypt(data)
 
 def debug_digest_blocks(header: bytes, meta_packets: bytes) -> tuple[bytes, bytes]:
     hdr_sha = hashlib.sha1(header).digest()[3:19]
