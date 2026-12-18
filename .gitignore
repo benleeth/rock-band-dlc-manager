@@ -45,3 +45,10 @@ workspace/
 *.milo_ps3
 *.png_ps3
 songs.dta
+
+# Native development artifacts
+/experiments/native/*.dylib
+/experiments/native/*.so
+/experiments/native/*.dll
+/experiments/native/*.o
+/experiments/native/build/
