@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import BinaryIO
 
 from rbmanager.models.package_item import PackageItem
@@ -11,6 +11,7 @@ class PayloadReadError(ValueError):
 
 class PackagePayloadReader:
     MAX_READ_SIZE = 8 * 1024**2
+    DEFAULT_CHUNK_SIZE = 1024 * 1024
 
     def read(
         self,
@@ -75,3 +76,46 @@ class PackagePayloadReader:
             item,
             size=min(size, item.data_size),
         )
+
+    def iter_chunks(
+        self,
+        stream: BinaryIO,
+        header: Mapping,
+        item: PackageItem,
+        *,
+        chunk_size: int = DEFAULT_CHUNK_SIZE,
+    ) -> Iterator[bytes]:
+        if not item.is_file:
+            raise PayloadReadError("Cannot stream a non-file package item.")
+
+        if not 0 < chunk_size <= self.MAX_READ_SIZE:
+            raise PayloadReadError("Invalid payload chunk size.")
+
+        # Validate the complete payload region before yielding data.
+        self.read(
+            stream,
+            header,
+            item,
+            offset=0,
+            size=0,
+        )
+
+        offset = 0
+
+        while offset < item.data_size:
+            size = min(
+                chunk_size,
+                item.data_size - offset,
+            )
+
+            chunk = self.read(
+                stream,
+                header,
+                item,
+                offset=offset,
+                size=size,
+            )
+
+            yield chunk
+
+            offset += len(chunk)
