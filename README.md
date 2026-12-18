@@ -12,7 +12,7 @@ The core DTA parsing, selective song curation, asset filtering, and native PS3 p
 
 Rebuilt packages have been successfully installed on physical PlayStation 3 hardware, demonstrating the viability of the underlying package processing workflow.
 
-Development is currently focused on package security, binary structure validation, automated testing, and native package service integration before development of the desktop interface begins.
+The validated extraction pipeline is implemented. Development is currently focused on cryptographic performance, cross-platform native acceleration, and completing the package curation and repackaging workflow before development of the desktop interface begins.
 
 ## Motivation
 
@@ -79,18 +79,19 @@ It also serves as an exploration of Python desktop application development, lega
 - Binary package header validation.
 - Initial package resource consumption limits.
 
-Security validators are currently implemented and tested as independent components. Integration into the complete package processing workflow remains in development.
+- Metadata packet, item table, and encrypted payload boundary validation.
+- File signature, PARAM.SFO, content ID, DTA, and song asset validation.
+- Source file identity checks before and after extraction.
+- Isolated operation workspaces and automatic failure cleanup.
+- Bounded streaming extraction and extracted file tree verification.
+
+These validators are integrated into the extraction workflow. Equivalent pre-repackaging validation remains planned.
 
 ### Planned
 
-- Complete binary package structure validation.
-- Metadata packet boundary validation.
-- Encrypted item offset and length validation.
-- File signature inspection.
-- Extraction resource consumption limits.
-- Isolated temporary extraction workspaces.
-- Automatic cleanup of failed package operations.
-- Native package service integration.
+- Complete native curation and repackaging service integration.
+- Cross-platform native cryptographic acceleration and runtime CPU dispatch.
+- Adaptive multicore processing, progress reporting, and cancellation.
 - Pre-repackaging content validation.
 - Native desktop graphical interface.
 - Searchable and sortable song catalog.
@@ -146,11 +147,48 @@ Package validation has been evaluated against a local collection of 23 PS3 packa
 | Rock Band VR exclusives conversion | 1/1 |
 | Standalone Rock Band 1 export license | Unsupported |
 
-All 23 packages passed initial binary header validation. All 22 apparent song collections passed the DLC content validation policy.
+All 23 packages passed initial binary header validation. Full inspection and extraction accepted 22 song collections containing 2,101 songs and 19,940 package entries. The accepted packages produced 15,672 files and 4,268 directories, totaling approximately 58.38 GiB of extracted data. Every extracted file matched the SHA-256 hash of its decrypted source payload.
 
 The standalone export license package was intentionally rejected because license and entitlement management falls outside the scope of this application.
 
 Passing validation does not establish package authenticity, guarantee successful installation, or demonstrate compatibility with every Rock Band release or package format.
+
+## Package Sources
+
+The developer uses the [Rock Band community package spreadsheet](https://docs.google.com/spreadsheets/u/0/d/1-3lo2ASxM-3yVr_JH14F7-Lc1v2_FcS5Rv_yDCANEmk/htmlview) as an external reference for PKG test material.
+
+This spreadsheet is not maintained by or integrated into Rock Band DLC Manager. The application does not download or distribute DLC. Inclusion of this reference does not establish package authenticity, safety, or entitlement. Users must ensure they are legally entitled to possess and use their content.
+
+## Performance
+
+### Validated package extraction
+
+Sequential extraction uses bounded 256 KiB chunks, optimized Python SHA-1 keystream generation, and native XOR operations provided by PyCryptodomex.
+
+| Test package | Original extraction | Optimized extraction | Optimized throughput |
+|---|---:|---:|---:|
+| Rock Band Blitz export | 1.445 s | 1.010 s | 71.99 MiB/s |
+| Rock Band 1 DLC (111 songs) | 73.260 s | 51.843 s | 69.59 MiB/s |
+
+All extracted file hashes matched in both optimized runs. The original full-inventory benchmark extracted 58.38 GiB at 49.19 MiB/s. The optimized full-inventory run remains pending. Hash comparisons use the same decryption engine and are not independent proof of cryptographic correctness.
+
+### Experimental native cryptography
+
+Native C prototypes in `experiments/native/` investigate portable scalar SHA-1, ARM64 hardware compression and message scheduling, and fused keystream generation and XOR.
+
+| Implementation | Throughput at 256 KiB |
+|---|---:|
+| Original Python | 51.91 MiB/s |
+| Optimized Python | 73.02 MiB/s |
+| CommonCrypto prototype | 93.76 MiB/s |
+| Specialized scalar C | 108.56 MiB/s |
+| ARM64 hardware compression | 230.71 MiB/s |
+| Full ARM64 hardware acceleration | 450.29 MiB/s |
+| ARM64 fused XOR | 460.38 MiB/s |
+
+These are historical single-threaded synthetic benchmark results on Apple Silicon, not end-to-end extraction speeds. The fused prototype achieved 25.80 MiB peak process RSS and 0.45 MiB additional peak RSS at the default chunk size. Both standalone sanitizer runs (-O1 and -O3) completed 55,957 checks each with no reported ASan or UBSan violations.
+
+The native prototypes are not integrated into production. x86-64 acceleration, runtime feature detection, CPython extension integration, prebuilt distribution, multicore processing, and real-package native regression testing remain planned. The optimized Python implementation remains the production backend.
 
 ## Security Architecture
 
@@ -248,7 +286,7 @@ Extraction and curation are designed to prevent package contents from modifying 
 
 The application incorporates path validation, symbolic link checks, exclusive file creation, and non-destructive asset processing.
 
-Private extraction workspaces, additional filesystem protections, and automatic failure cleanup are planned as part of the native package service.
+Validated extraction uses private operation workspaces, source identity checks, exclusive file creation, symbolic link and junction checks, and automatic cleanup on failure. The extracted file tree is checked against inspected paths and sizes. These protections do not eliminate all filesystem race conditions or establish cryptographic authenticity.
 
 ### Security Limitations
 
@@ -414,6 +452,12 @@ The test suite covers:
 - File and directory collision detection.
 - Binary header validation.
 - Initial resource limit enforcement.
+- Metadata and encrypted item boundary validation.
+- Package signatures, SFO, content ID, DTA, and asset references.
+- Integrated inspection, source identity, workspace lifecycle, and extraction verification.
+- Cryptographic known-answer vectors, counter boundaries, chunk independence, and retail AES regression tests.
+
+The latest established Python regression baseline is 947 passing tests. Native experimental tests are separate from the Python suite.
 
 Security tests use synthetic package headers and simulated package entries to evaluate malformed or prohibited input without requiring actual malicious software.
 
@@ -523,16 +567,31 @@ ruff format --check .
 - [x] Initial binary header validation
 - [x] Initial package resource limits
 - [x] Binary header regression tests
-- [ ] Complete metadata packet validation
-- [ ] Header and footer boundary validation
-- [ ] Encrypted item offset and length validation
-- [ ] Extraction resource consumption limits
-- [ ] File signature inspection
-- [ ] DTA asset reference validation
-- [ ] Private extraction workspaces
-- [ ] Automatic failure cleanup
+- [x] Complete metadata packet validation
+- [x] Header and footer boundary validation
+- [x] Encrypted item offset and length validation
+- [x] Extraction resource consumption limits
+- [x] File signature inspection
+- [x] DTA asset reference validation
+- [x] Private extraction workspaces
+- [x] Automatic failure cleanup
 - [ ] Pre-repackaging validation
-- [ ] End-to-end security integration
+- [x] Integrated inspection and validated extraction
+- [ ] End-to-end security integration through repackaging
+
+### Performance and Native Acceleration
+
+- [x] Full-inventory extraction baseline
+- [x] Sequential Python cryptographic optimization
+- [x] Optimized real-package extraction benchmarks
+- [x] Portable scalar C prototype
+- [x] ARM64 hardware SHA-1 and fused XOR prototype
+- [x] Native memory benchmarks and standalone sanitizer tests
+- [ ] x86-64 SHA-NI and AVX2 investigation
+- [ ] Production CPython extension and runtime dispatch
+- [ ] Cross-platform native wheels
+- [ ] Native real-package benchmarks and adaptive multicore processing
+- [ ] Full compatibility regression
 
 ### Phase 6 — Desktop Application
 
