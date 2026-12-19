@@ -5,8 +5,26 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 CC="${CC:-clang}"
+ARCH="$(uname -m)"
 
-BUILD_DIR="native/build/tsan"
+case "$ARCH" in
+    arm64|aarch64)
+        ACCELERATED_BACKEND="arm64"
+        ACCELERATED_FLAG="-march=armv8-a+crypto"
+        ACCELERATED_DEFINE="-DRB_ENABLE_ARM64=1"
+        ;;
+    x86_64|amd64)
+        ACCELERATED_BACKEND="avx2"
+        ACCELERATED_FLAG="-mavx2"
+        ACCELERATED_DEFINE="-DRB_ENABLE_AVX2=1"
+        ;;
+    *)
+        printf 'Unsupported architecture: %s\n' "$ARCH" >&2
+        exit 1
+        ;;
+esac
+
+BUILD_DIR="native/build/tsan/${ARCH}"
 
 mkdir -p "$BUILD_DIR"
 
@@ -57,17 +75,17 @@ build_and_test() {
 
     objects+=("${prefix}_scalar.o")
 
-    if [[ "$backend" == "arm64" ]]; then
-        backend_flags+=(-DRB_ENABLE_ARM64=1)
+    if [[ "$backend" == "$ACCELERATED_BACKEND" ]]; then
+        backend_flags+=("$ACCELERATED_DEFINE")
 
         "$CC" \
             "-${optimization}" \
             "${common_flags[@]}" \
-            -march=armv8-a+crypto \
-            -c native/src/arm64.c \
-            -o "${prefix}_arm64.o"
+            "$ACCELERATED_FLAG" \
+            -c "native/src/${backend}.c" \
+            -o "${prefix}_${backend}.o"
 
-        objects+=("${prefix}_arm64.o")
+        objects+=("${prefix}_${backend}.o")
     fi
 
     printf '\nBuilding ThreadSanitizer regression...\n'
@@ -89,11 +107,13 @@ build_and_test() {
 }
 
 printf 'ROCK BAND DLC PRODUCTION THREADSANITIZER\n'
+printf 'Architecture: %s\n' "$ARCH"
+printf 'Accelerated backend: %s\n' "$ACCELERATED_BACKEND"
 
 build_and_test O1 scalar
-build_and_test O1 arm64
+build_and_test O1 "$ACCELERATED_BACKEND"
 build_and_test O3 scalar
-build_and_test O3 arm64
+build_and_test O3 "$ACCELERATED_BACKEND"
 
 printf '\n========================================\n'
 printf 'OVERALL RESULTS\n'

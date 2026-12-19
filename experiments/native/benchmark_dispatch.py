@@ -1,5 +1,6 @@
 import ctypes
 import hashlib
+import platform
 import statistics
 import time
 from pathlib import Path
@@ -242,9 +243,23 @@ def main():
 
     started = time.perf_counter()
 
+    architecture = platform.machine().lower()
+
+    if architecture in {"arm64", "aarch64"}:
+        accelerated_backend = "arm64"
+    elif architecture in {"x86_64", "amd64"}:
+        accelerated_backend = "avx2"
+    else:
+        raise RuntimeError(
+            f"Unsupported architecture: {architecture}"
+        )
+
+    print(f"Architecture: {architecture}")
+    print(f"Accelerated backend: {accelerated_backend}")
+
     configurations = (
         ("librbcrypto_scalar.dylib", "scalar"),
-        ("librbcrypto.dylib", "arm64"),
+        ("librbcrypto.dylib", accelerated_backend),
     )
 
     summaries = {}
