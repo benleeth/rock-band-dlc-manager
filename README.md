@@ -739,7 +739,7 @@ ruff format --check .
 
 Rock Band DLC Manager includes a modified version of the package processing engine from [PyKG](https://github.com/AphelionWasTaken/PyKG).
 
-- **Original author:** Aphelion
+- **Original author:** [Aphelion]([Aphelion]((https://github.com/AphelionWasTaken))
 - **License:** MIT
 - **Upstream commit:** `329b31128ebd02fc0803aff53c7640f27d11485b`
 
@@ -791,8 +791,8 @@ Rock Band and PlayStation are trademarks of their respective owners.
 
 ## Acknowledgments
 
-- Aphelion and the [PyKG](https://github.com/AphelionWasTaken/PyKG) project for native Python PS3 package processing functionality.
-- The [PkgLens](https://github.com/primetime43/PkgLens) project for PS3 package management tooling and its contribution to early development and format investigation.
+- [Aphelion]((https://github.com/AphelionWasTaken) and the [PyKG](https://github.com/AphelionWasTaken/PyKG) project for native Python PS3 package processing functionality.
+- [primetime43](https://github.com/primetime43) and the [PkgLens](https://github.com/primetime43/PkgLens) project for PS3 package management tooling and its contribution to early development and format investigation.
 - The Rock Band community for its continued efforts to preserve and support legacy gaming experiences.
 - The PlayStation 3 homebrew community for its continued research into legacy hardware and software interoperability.
 
