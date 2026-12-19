@@ -12,7 +12,7 @@ The core DTA parsing, selective song curation, asset filtering, and native PS3 p
 
 Rebuilt packages have been successfully installed on physical PlayStation 3 hardware, demonstrating the viability of the underlying package processing workflow.
 
-The validated extraction pipeline is implemented. Development is currently focused on cryptographic performance, cross-platform native acceleration, and completing the package curation and repackaging workflow before development of the desktop interface begins.
+The validated extraction pipeline is implemented. The native C cryptographic backends and runtime dispatch have been implemented and validated on Apple Silicon. Development is now moving toward CPython extension integration, followed by real-package performance testing, adaptive multicore processing, and completion of the curation and repackaging workflow before desktop interface development begins.
 
 ## Motivation
 
@@ -87,10 +87,24 @@ It also serves as an exploration of Python desktop application development, lega
 
 These validators are integrated into the extraction workflow. Equivalent pre-repackaging validation remains planned.
 
+#### Native Cryptographic Acceleration (C layer)
+
+- Portable scalar C and ARM64 hardware SHA-1 backends.
+- x86-64 AVX2 backend promoted from a validated experimental implementation; production runtime testing remains pending.
+- Fused keystream generation and XOR.
+- Runtime CPU and operating-system feature detection.
+- Thread-safe, one-time backend selection with scalar fallback.
+- Public C API for keystream generation, encryption/decryption, and backend identification.
+- Correctness, concurrency, sanitizer, and dispatch performance validation on Apple Silicon.
+
+The C layer is not yet connected to the Python application.
+
 ### Planned
 
 - Complete native curation and repackaging service integration.
-- Cross-platform native cryptographic acceleration and runtime CPU dispatch.
+- CPython extension integration with automatic Python fallback.
+- Production AVX2 runtime validation and Linux/Windows native compatibility testing.
+- Prebuilt native wheels and compiler-free installation for supported platforms.
 - Adaptive multicore processing, progress reporting, and cancellation.
 - Pre-repackaging content validation.
 - Native desktop graphical interface.
@@ -188,7 +202,35 @@ Native C prototypes in `experiments/native/` investigate portable scalar SHA-1, 
 
 These are historical single-threaded synthetic benchmark results on Apple Silicon, not end-to-end extraction speeds. The fused prototype achieved 25.80 MiB peak process RSS and 0.45 MiB additional peak RSS at the default chunk size. Both standalone sanitizer runs (-O1 and -O3) completed 55,957 checks each with no reported ASan or UBSan violations.
 
-The native prototypes are not integrated into production. x86-64 acceleration, runtime feature detection, CPython extension integration, prebuilt distribution, multicore processing, and real-package native regression testing remain planned. The optimized Python implementation remains the production backend.
+### x86-64 AVX2 investigation
+
+Experiments on a 2017 Intel MacBook Pro (Core i7-7820HQ, AVX2 without SHA-NI) validated an eight-lane SHA-1 implementation with a rolling message schedule and fused XOR.
+
+| Implementation | Throughput at 256 KiB |
+|---|---:|
+| Optimized Python | 15.14 MiB/s |
+| AVX2 fused XOR (memory benchmark) | 524.55 MiB/s |
+
+The fused experimental backend achieved 20.26 MiB peak process RSS and 1.01 MiB additional peak RSS in the memory benchmark. Standalone correctness and ASan/UBSan tests passed 55,957 checks per execution. These results are from the experimental backend, not the promoted production AVX2 implementation. SHA-NI investigation is deferred.
+
+### Production native cryptography and runtime dispatch
+
+The production C layer resides in `native/`. It selects an available accelerated backend only when CPU and operating-system capabilities permit it, otherwise using portable scalar C. Selection is initialized once using platform synchronization primitives. ISA-specific compiler flags are isolated to the corresponding backend objects.
+
+The public API supports keystream generation, fused cryptographic processing, exact in-place operation, and backend identification. Argument and counter overflow validation are performed before processing.
+
+Steady-state dispatch benchmarks on Apple Silicon used a 32 MiB synthetic payload, nine alternating measurement rounds, and seven chunk sizes from 64 KiB to 8 MiB.
+
+| Backend | Direct (256 KiB) | Dispatched (256 KiB) | Measured overhead |
+|---|---:|---:|---:|
+| Scalar | 109.46 MiB/s | 109.37 MiB/s | +0.08% |
+| ARM64 | 473.04 MiB/s | 473.11 MiB/s | -0.02% |
+
+All 280 output hashes matched across 252 timed measurements and 28 warmups. Maximum measured positive overhead across all chunk sizes was 0.21%. Negative overhead reflects measurement variability, not an algorithmic speedup.
+
+The dispatched ARM64 backend is approximately 6.48 times faster than the historical optimized Python synthetic benchmark (73.02 MiB/s). It exceeds the 250 MiB/s reference target and approaches the 500 MiB/s stretch target. The default chunk size remains 256 KiB.
+
+These are single-threaded synthetic cryptographic results, not package extraction throughput. The Python application continues to use its optimized Python backend until CPython integration is complete. Production AVX2 runtime testing, Linux/Windows validation, native wheels, adaptive multicore extraction, and native real-package regression testing remain pending.
 
 ## Security Architecture
 
@@ -307,6 +349,8 @@ Users should only process packages obtained from trusted sources. The applicatio
 | SQLite | Planned local data persistence |
 | PyKG | Native PS3 package extraction and generation |
 | PyCryptodome (`pycryptodomex`) | Cryptographic package processing |
+| C11 | Native cryptographic backends and runtime dispatch |
+| Clang / sanitizers | Native development and regression testing |
 | Pytest | Automated testing |
 | pytest-cov | Test coverage reporting |
 | Ruff | Code linting and formatting |
@@ -332,6 +376,7 @@ The application follows a modular architecture that separates domain models, par
 rock-band-dlc-manager/
 ├── src/
 │   └── rbmanager/
+│       ├── crypto/
 │       ├── models/
 │       │   ├── song.py
 │       │   ├── dta_document.py
@@ -354,6 +399,20 @@ rock-band-dlc-manager/
 │       │       └── README.md
 │       ├── ui/
 │       └── __main__.py
+├── native/
+│   ├── include/
+│   ├── src/
+│   │   ├── scalar.c
+│   │   ├── arm64.c
+│   │   ├── avx2.c
+│   │   ├── cpu_features.c
+│   │   ├── backend_selector.c
+│   │   ├── dispatch.c
+│   │   └── crypto.c
+│   └── tests/
+├── experiments/
+│   └── native/
+├── scripts/
 ├── tests/
 │   ├── fixtures/
 │   ├── test_dta_parser.py
@@ -367,11 +426,15 @@ rock-band-dlc-manager/
 └── LICENSE
 ```
 
+The tree is selective and omits some implemented modules and test files.
+
 ### Application Layers
 
 - **Models:** Structured domain objects representing songs, packages, DTA documents, curation plans, and validation results.
 - **Parsers:** DTA parsing, encoding detection, and metadata extraction.
 - **Services:** Package management, song curation, metadata generation, and security validation.
+- **Native:** C cryptographic backends, CPU feature detection, runtime dispatch, and native regression tests.
+- **Crypto:** Reserved Python integration layer for the native extension and fallback.
 - **Vendor:** Isolated third-party package processing functionality.
 - **UI:** Desktop interface and user interactions.
 - **Tests:** Automated regression tests for parsing, metadata preservation, package operations, and security policies.
@@ -457,7 +520,7 @@ The test suite covers:
 - Integrated inspection, source identity, workspace lifecycle, and extraction verification.
 - Cryptographic known-answer vectors, counter boundaries, chunk independence, and retail AES regression tests.
 
-The latest established Python regression baseline is 947 passing tests. Native experimental tests are separate from the Python suite.
+The latest established Python regression baseline is 947 passing tests. Native experimental and production C tests are separate from the Python suite.
 
 Security tests use synthetic package headers and simulated package entries to evaluate malformed or prohibited input without requiring actual malicious software.
 
@@ -492,6 +555,39 @@ Run the extraction security tests:
 ```bash
 pytest tests/test_pykg_security.py -v
 ```
+
+### Native regression testing
+
+Production scalar and ARM64 backends have passed the following tests through the public C API on Apple Silicon:
+
+| Regression | Result |
+|---|---:|
+| Backend selector combinations | 16/16 |
+| Forced-backend configurations | 8/8 |
+| Public API correctness checks | 111,914 |
+| Concurrent crypto operations (16 workers per backend) | 128,000 |
+| ASan/UBSan executions (-O1 and -O3) | 8/8 |
+| ASan/UBSan correctness checks | 223,828 |
+| ASan/UBSan concurrent crypto operations | 256,000 |
+| ThreadSanitizer executions (-O1 and -O3) | 4/4 |
+| ThreadSanitizer concurrent crypto operations | 256,000 |
+
+No sanitizer violations or data races were reported in these workloads. Correctness tests use CommonCrypto SHA-1 as an independent reference. Concurrency tests check simultaneous initialization, stable backend selection, keystream/XOR consistency, and round-trip and in-place processing. Passing these tests does not establish universal memory safety or thread safety.
+
+On Apple Silicon with Clang, run the production sanitizer regressions:
+
+```bash
+bash native/tests/run_dispatch_sanitizers.sh
+bash native/tests/run_dispatch_tsan.sh
+```
+
+After building the scalar-only and ARM64-enabled release libraries in `native/build/`, run the dispatch benchmark:
+
+```bash
+python -u experiments/native/benchmark_dispatch.py
+```
+
+These native development commands currently target macOS on Apple Silicon. Cross-platform build automation and Python extension packaging remain planned.
 
 ### Code Quality
 
@@ -587,8 +683,15 @@ ruff format --check .
 - [x] Portable scalar C prototype
 - [x] ARM64 hardware SHA-1 and fused XOR prototype
 - [x] Native memory benchmarks and standalone sanitizer tests
-- [ ] x86-64 SHA-NI and AVX2 investigation
-- [ ] Production CPython extension and runtime dispatch
+- [x] x86-64 AVX2 investigation and experimental validation
+- [x] Production scalar, ARM64, and AVX2 C backend implementations
+- [x] Runtime CPU feature detection and backend selection on Apple Silicon
+- [x] Thread-safe public C API dispatch
+- [x] Production scalar and ARM64 correctness, concurrency, ASan, UBSan, and TSan regression tests
+- [x] Dispatch overhead benchmark on Apple Silicon
+- [ ] Production AVX2 runtime regression and Linux/Windows validation
+- [ ] SHA-NI investigation (deferred)
+- [ ] CPython extension and Python fallback integration
 - [ ] Cross-platform native wheels
 - [ ] Native real-package benchmarks and adaptive multicore processing
 - [ ] Full compatibility regression
@@ -646,6 +749,7 @@ Modifications include:
 - Integration into the application's Python package structure.
 - Filesystem extraction hardening.
 - Additional package header information for structural validation.
+- Optimized Python debug keystream generation and native XOR via PyCryptodomex.
 
 The upstream package construction and cryptographic algorithms are retained.
 
