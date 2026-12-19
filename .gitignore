@@ -52,3 +52,16 @@ songs.dta
 /experiments/native/*.dll
 /experiments/native/*.o
 /experiments/native/build/
+
+# Production native artifacts
+/native/build/
+*.o
+*.obj
+*.so
+*.dylib
+*.dll
+*.pyd
+*.lib
+*.a
+*.exp
+*.pdb
