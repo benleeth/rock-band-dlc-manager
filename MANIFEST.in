@@ -1,0 +1,2 @@
+recursive-include native/include *.h
+recursive-include native/src *.c

@@ -220,7 +220,7 @@ def test_debug_keystream_maximum_counter():
 
 
 def test_debug_keystream_counter_overflow():
-    with pytest.raises(struct.error):
+    with pytest.raises(OverflowError):
         debug_keystream(
             KEY,
             2**64 - 1,
@@ -229,7 +229,7 @@ def test_debug_keystream_counter_overflow():
 
 
 def test_debug_keystream_negative_counter():
-    with pytest.raises(struct.error):
+    with pytest.raises(OverflowError):
         debug_keystream(KEY, -1, 16)
 
 

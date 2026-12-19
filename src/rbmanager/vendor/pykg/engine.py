@@ -7,11 +7,10 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from Cryptodome.Cipher import AES
 from Cryptodome.Util import Counter
-from Cryptodome.Util.strxor import strxor
+from rbmanager.crypto import get_backend
 
 CONTENT_ID_RE = re.compile(r'^[A-Z0-9]{6}-[A-Z0-9]{9}_[0-9]{2}-[A-Z0-9_]{16}$')
 CRYPT_CHUNK = 256 * 1024
-DEBUG_KEYSTREAM_BATCH_SIZE = 256 * 1024
 FLAG_DIR = 0x04
 HDR_FMT = '>4sHHIIIIQQQ48s16s16s'
 HDR_SIZE = struct.calcsize(HDR_FMT)
@@ -320,47 +319,11 @@ def debug_keystream(
     first_block: int,
     nbytes: int,
 ) -> bytes:
-    n = (nbytes + 15) // 16
-
-    buf = bytearray(64)
-    buf[0:8] = buf[8:16] = key16[0:8]
-    buf[16:24] = buf[24:32] = key16[8:16]
-
-    sha1 = hashlib.sha1
-    pack_into = struct.pack_into
-
-    blocks_per_batch = DEBUG_KEYSTREAM_BATCH_SIZE // 16
-
-    if n <= blocks_per_batch:
-        blocks = []
-
-        for i in range(n):
-            pack_into(">Q", buf, 56, first_block + i)
-            blocks.append(sha1(buf).digest()[:16])
-
-        return b"".join(blocks)[:nbytes]
-
-    out = bytearray(n * 16)
-
-    for batch_start in range(0, n, blocks_per_batch):
-        batch_end = min(
-            batch_start + blocks_per_batch,
-            n,
-        )
-
-        blocks = []
-
-        for i in range(batch_start, batch_end):
-            pack_into(">Q", buf, 56, first_block + i)
-            blocks.append(sha1(buf).digest()[:16])
-
-        out[batch_start * 16:batch_end * 16] = b"".join(
-            blocks
-        )
-
-        del blocks
-
-    return bytes(out)[:nbytes]
+    return get_backend().debug_keystream(
+        key16,
+        first_block,
+        nbytes,
+    )
 
 def get_debug_keystream_block(key16: bytes, block_index: int) -> bytes:
     return debug_keystream(key16, block_index, 16)
@@ -375,13 +338,11 @@ def crypt_stream(hdr: dict, data: bytes, stream_pos: int) -> bytes:
     block_index = stream_pos // 16
 
     if hdr["release_type"] == PKG_RELEASE_TYPE_DEBUG:
-        keystream = debug_keystream(
+        return get_backend().debug_crypt(
             hdr["qa_digest"],
             block_index,
-            len(data),
+            data,
         )
-
-        return strxor(data, keystream)
 
     ctr_val = (
         int.from_bytes(hdr["iv"], "big") + block_index
