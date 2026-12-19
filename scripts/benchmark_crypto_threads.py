@@ -91,7 +91,10 @@ def main() -> None:
             samples = []
             cpu_samples = []
             # Keep the selected backend fixed until every worker has finished.
-            with patch("rbmanager.vendor.pykg.engine.get_backend", new=lambda: backend):
+            with patch(
+                "rbmanager.vendor.pykg.engine.get_backend",
+                new=lambda backend=backend: backend,
+            ):
                 with ThreadPoolExecutor(max_workers=count) as executor:
                     run_once(executor, jobs, output)
                     verified += 1
