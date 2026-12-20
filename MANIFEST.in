@@ -1,2 +1,5 @@
 recursive-include native/include *.h
 recursive-include native/src *.c
+include src/rbmanager/vendor/pykg/LICENSE
+include src/rbmanager/vendor/pykg/README.md
+include scripts/verify_distribution.py

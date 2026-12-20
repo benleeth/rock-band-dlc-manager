@@ -14,7 +14,7 @@ Rebuilt packages have been successfully installed on physical PlayStation 3 hard
 
 The validated extraction pipeline and native cryptographic acceleration are implemented. The optional CPython extension selects ARM64 hardware SHA-1, x86-64 AVX2, or portable scalar C at runtime, with an automatic Python fallback when the extension is unavailable. Bounded multicore extraction is enabled by default in Auto mode.
 
-The full 23-package compatibility regression has passed on Apple Silicon (22 accepted song packages and one expected license-package rejection). The accepted inventory contains 2,101 songs and 58.38 GiB of verified payloads, extracted at an aggregate **1,497.63 MiB/s** with 48.66 MiB peak extraction RSS. The latest Python regression baseline is **1,457 passing tests and 169 passing subtests**.
+The full 23-package compatibility regression has passed on Apple Silicon (22 accepted song packages and one expected license-package rejection). The accepted inventory contains 2,101 songs and 58.38 GiB of verified payloads, extracted at an aggregate **1,497.63 MiB/s** with 48.66 MiB peak extraction RSS. The last full macOS regression before retiring PkgLens was **1,457 passing tests and 169 passing subtests**.
 
 Development is now focused on completing the validated curation and repackaging workflow before desktop interface development begins.
 
@@ -478,7 +478,7 @@ The project subsequently transitioned toward a native Python package engine base
 
 The vendored PyKG engine provides direct access to package parsing, extraction, cryptographic processing, and template-based package generation without requiring an external package management executable for the native workflow.
 
-The original PkgLens integration remains temporarily available during the migration and will be removed once native package service integration is complete.
+The original PkgLens integration has been removed. No external PkgLens executable is required by the application. The validated native extraction pipeline remains implemented; the complete validated curation and repackaging service integration is still under development.
 
 ## Architecture
 
@@ -492,7 +492,7 @@ rock-band-dlc-manager/
 │       ├── models/
 │       │   ├── song.py
 │       │   ├── dta_document.py
-│       │   ├── package.py
+│       │   ├── package_item.py
 │       │   ├── curation_plan.py
 │       │   ├── execution_mode.py
 │       │   ├── validation_issue.py
@@ -507,8 +507,7 @@ rock-band-dlc-manager/
 │       │   ├── package_payload_reader.py
 │       │   ├── package_validator.py
 │       │   ├── worker_allocator.py
-│       │   ├── package_structure_validator.py
-│       │   └── pkglens.py
+│       │   └── package_structure_validator.py
 │       ├── vendor/
 │       │   └── pykg/
 │       │       ├── engine.py
@@ -535,7 +534,7 @@ rock-band-dlc-manager/
 │   ├── fixtures/
 │   ├── test_dta_parser.py
 │   ├── test_dta_writer.py
-│   ├── test_pkglens.py
+│   ├── test_distribution_licenses.py
 │   ├── test_pykg_security.py
 │   ├── test_package_validator.py
 │   └── test_package_structure_validator.py
@@ -567,7 +566,6 @@ Core application logic operates independently of the graphical interface, improv
 - Python 3.12 or newer
 - Git
 - A supported C compiler and Python development headers for building the optional native extension
-- [PkgLens](https://github.com/primetime43/PkgLens), only when using the legacy package service during the native engine migration
 
 The native PyKG engine is included in the repository. A separate PyKG installation is not required.
 
@@ -639,7 +637,7 @@ The test suite covers:
 - Character encoding detection.
 - Selective DTA generation.
 - Original song definition preservation.
-- Legacy package service operations.
+- Distribution license notice and metadata verification.
 - Unsafe extraction path rejection.
 - Symbolic link rejection.
 - Windows reserved filename protection.
@@ -657,7 +655,7 @@ The test suite covers:
 - Adaptive worker allocation and bounded executor ordering, backpressure, exceptions, and cancellation.
 - Parallel payload and extraction equivalence, source mutation detection, and worker/workspace cleanup.
 
-The latest established Python regression baseline on Apple Silicon is **1,457 passing tests and 169 passing subtests in 2.30 seconds**. Ruff lint and format checks passed. Native experimental and production C tests are separate from the Python suite. The full real-package inventory regression is also separate and uses local user-supplied packages.
+Before legacy PkgLens removal, the established Python regression baseline on Apple Silicon was **1,457 passing tests and 169 passing subtests in 2.30 seconds**. Ruff lint and format checks passed. Fourteen obsolete integration tests were removed and twelve distribution verification tests added; the new expected total is 1,455, pending the next full macOS test run. Native experimental and production C tests are separate from the Python suite. The full real-package inventory regression is also separate and uses local user-supplied packages.
 
 Security tests use synthetic package headers and simulated package entries to evaluate malformed or prohibited input without requiring actual malicious software.
 
@@ -792,8 +790,8 @@ ruff format --check .
 - [x] Initial physical PlayStation 3 compatibility testing
 - [ ] Native package service integration
 - [ ] Native package service regression tests
-- [ ] Remove legacy PkgLens integration
-- [ ] Verify third-party license inclusion in distributions
+- [x] Remove legacy PkgLens integration
+- [x] Verify vendored third-party license inclusion in Python source and wheel distributions
 
 ### Phase 5 — Security and Validation
 
@@ -869,6 +867,7 @@ The extraction optimization milestone is complete. Further platform certificatio
 - [ ] Cross-platform compatibility testing
 - [ ] User documentation
 - [ ] Standalone application distribution
+- [ ] Verify bundled dependency notices in standalone application distributions
 - [ ] Initial public release
 
 ## Design Principles
@@ -892,7 +891,7 @@ The extraction optimization milestone is complete. Further platform certificatio
 
 Rock Band DLC Manager includes a modified version of the package processing engine from [PyKG](https://github.com/AphelionWasTaken/PyKG).
 
-- **Original author:** [Aphelion]([Aphelion]((https://github.com/AphelionWasTaken))
+- **Original author:** [Aphelion](https://github.com/AphelionWasTaken)
 - **License:** MIT
 - **Upstream commit:** `329b31128ebd02fc0803aff53c7640f27d11485b`
 
@@ -912,11 +911,32 @@ The original license and integration documentation are maintained in:
 src/rbmanager/vendor/pykg/
 ```
 
-### PkgLens
+### Distribution license verification
 
-[PkgLens](https://github.com/primetime43/PkgLens) was used during early development to explore PS3 package structures, inspect package metadata, extract package contents, and evaluate package generation compatibility.
+PyKG's original MIT license, including its original copyright notice, is preserved unchanged in `src/rbmanager/vendor/pykg/LICENSE`, alongside the vendored engine and upstream attribution README. The application's own MIT license remains at the repository root.
 
-The legacy integration is being phased out in favor of the native PyKG engine.
+Both license files are explicitly declared in the package's `license-files` metadata. The sdist includes the original files at their repository paths. Wheels include both licenses under their `.dist-info/licenses/` directory, with PyKG's original license and attribution also included alongside the installed vendored code.
+
+The source distribution and wheels built from it (Linux x86-64 native and pure Python) have been inspected and have passed exact-byte license verification, metadata verification, vendored attribution checks, and legacy integration absence checks. The reproducible verification script is included in the repository.
+
+From a clean checkout with development dependencies installed:
+
+```bash
+python -m build --outdir dist/native
+RB_DISABLE_NATIVE=1 python -m build --outdir dist/python
+
+python scripts/verify_distribution.py \
+    dist/native/*.whl dist/native/*.tar.gz \
+    dist/python/*.whl dist/python/*.tar.gz
+```
+
+On Windows, set and unset `RB_DISABLE_NATIVE` using the shell's environment-variable syntax. The native wheel must be built successfully to test native packaging; the optional build may otherwise produce a Python-only wheel.
+
+This verification covers the application's own license and the vendored PyKG notices in Python distributions. External dependencies such as PySide6 and PyCryptodomex are installed separately and are not bundled in these artifacts. When standalone application bundles or installers are produced, the included third-party components and their required notices must be reviewed and verified separately.
+
+### Historical PkgLens acknowledgment
+
+[PkgLens](https://github.com/primetime43/PkgLens) was used during early development to explore PS3 package structures, inspect package metadata, extract package contents, and evaluate package generation compatibility. The integration has been removed; the project is credited here for its contribution to the initial investigation.
 
 ## License
 
@@ -932,7 +952,7 @@ Vendored third-party source code retains its original copyright notices and appl
 
 Rock Band DLC Manager is an independent, unofficial project and is not affiliated with, endorsed by, or sponsored by Harmonix, Epic Games, Sony Interactive Entertainment, or any associated rights holders.
 
-This project does not distribute copyrighted music, game assets, DLC packages, or license files.
+This project does not distribute copyrighted music, game assets, DLC packages, or game entitlement license files.
 
 The application is intended for the management and curation of content that users are legally entitled to possess and use. License and entitlement management is outside the scope of this project.
 

@@ -9,7 +9,7 @@ description = "A desktop application for curating Rock Band DLC packages."
 requires-python = ">=3.12"
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "src/rbmanager/vendor/pykg/LICENSE"]
 
 authors = [
     { name = "Ben Leeth" }
@@ -22,6 +22,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "build",
     "pytest",
     "pytest-cov",
     "ruff"
@@ -32,6 +33,9 @@ rbmanager = "rbmanager.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"rbmanager.vendor.pykg" = ["LICENSE", "README.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
