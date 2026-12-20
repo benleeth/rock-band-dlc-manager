@@ -1,5 +1,5 @@
 import shutil
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path, PurePosixPath
 
 from rbmanager.models.curation_plan import CurationPlan
@@ -17,13 +17,33 @@ class PackageCurator:
         self.parser = DtaParser()
         self.writer = DtaWriter()
 
+    @staticmethod
+    def _check_path(path: Path) -> None:
+        if path.is_symlink() or path.is_junction():
+            raise CurationError(f"Redirected path: {path}")
+
+    @classmethod
+    def _entries(cls, root: Path, skip: frozenset[Path] = frozenset()) -> Iterator[Path]:
+        cls._check_path(root)
+        for entry in root.iterdir():
+            cls._check_path(entry)
+            if entry in skip:
+                continue
+            if entry.is_dir():
+                yield entry
+                yield from cls._entries(entry, skip)
+            elif entry.is_file():
+                yield entry
+            else:
+                raise CurationError(f"Unsupported filesystem entry: {entry}")
+
     def find_dta(self, source: Path) -> Path:
         """Locate the package's song metadata document."""
 
         if not source.is_dir():
             raise NotADirectoryError(source)
 
-        matches = sorted(source.rglob("songs.dta"))
+        matches = [p for p in self._entries(source) if p.name == "songs.dta" and p.is_file()]
 
         if not matches:
             raise CurationError("No songs.dta file found")
@@ -33,11 +53,11 @@ class PackageCurator:
 
         return matches[0]
 
-    @staticmethod
-    def directory_size(path: Path) -> int:
+    @classmethod
+    def directory_size(cls, path: Path) -> int:
         """Calculate the total size of files in a directory."""
 
-        return sum(file.stat().st_size for file in path.rglob("*") if file.is_file())
+        return sum(file.stat().st_size for file in cls._entries(path) if file.is_file())
 
     @staticmethod
     def song_directory(dta_path: Path, song: Song) -> Path:
@@ -73,12 +93,16 @@ class PackageCurator:
     ) -> CurationPlan:
         """Determine which songs and assets should be retained."""
 
+        self._check_path(source)
         source = source.resolve()
         dta_path = self.find_dta(source)
         document = self.parser.parse_document(dta_path)
 
         selected = set(selected_identifiers)
         available = {song.identifier for song in document.songs}
+
+        if len(available) != len(document.songs):
+            raise CurationError("Duplicate song identifiers")
 
         if not selected:
             raise CurationError("No songs selected")
@@ -133,58 +157,47 @@ class PackageCurator:
     ) -> Path:
         """Create a curated copy of an extracted package."""
 
+        self._check_path(destination)
         destination = destination.resolve()
-
         if destination.exists():
             raise FileExistsError(destination)
 
-        if destination.is_relative_to(plan.source):
+        selected = {song.identifier for song in plan.retained_songs}
+        current = self.plan(plan.source, selected)
+        if current != plan:
+            raise CurationError("Curation plan changed. Review the selection again.")
+        if destination.is_relative_to(current.source):
             raise CurationError("Destination cannot be inside the source directory")
 
-        destination.parent.mkdir(parents=True, exist_ok=True)
+        document = self.parser.parse_document(current.dta_path)
+        filtered_bytes = self.writer.render(document, selected).encode(document.encoding)
+        target_dta = destination / current.dta_path.relative_to(current.source)
+        skip = frozenset((*current.removed_directories, current.dta_path))
 
-        document = self.parser.parse_document(plan.dta_path)
-
-        selected = {song.identifier for song in plan.retained_songs}
-
-        # Recalculate the plan before modifying any files.
-        plan = self.plan(plan.source, selected)
-
-        filtered_content = self.writer.render(document, selected)
-        filtered_bytes = filtered_content.encode(document.encoding)
-
-        shutil.copytree(plan.source, destination)
-
+        destination.mkdir(parents=True, exist_ok=False)
         try:
-            for directory in plan.removed_directories:
-                relative = directory.relative_to(plan.source)
-                target = destination / relative
+            for entry in self._entries(current.source, skip):
+                target = destination / entry.relative_to(current.source)
+                if entry.is_dir():
+                    target.mkdir()
+                else:
+                    with entry.open("rb") as source_file, target.open("xb") as output:
+                        shutil.copyfileobj(source_file, output, length=1024 * 1024)
+                    if target.stat().st_size != entry.stat().st_size:
+                        raise CurationError(f"Incomplete copy: {entry}")
 
-                if not target.resolve().is_relative_to(destination):
-                    raise CurationError(f"Unsafe removal target: {target}")
-
-                if target.is_dir():
-                    shutil.rmtree(target)
-
-            relative_dta = plan.dta_path.relative_to(plan.source)
-            target_dta = destination / relative_dta
-
-            target_dta.write_bytes(filtered_bytes)
+            with target_dta.open("xb") as output:
+                output.write(filtered_bytes)
 
             result = self.parser.parse_document(target_dta)
 
-            if {song.identifier for song in result.songs} != selected:
+            if result.songs != current.retained_songs:
                 raise CurationError("Curated metadata verification failed")
 
-            original_blocks = {song.identifier: song.raw_dta for song in plan.retained_songs}
-
             for song in result.songs:
-                if song.raw_dta != original_blocks[song.identifier]:
-                    raise CurationError(f"Metadata changed for {song.identifier}")
-
                 self.song_directory(target_dta, song)
 
-        except Exception:
+        except BaseException:
             shutil.rmtree(destination)
             raise
 
