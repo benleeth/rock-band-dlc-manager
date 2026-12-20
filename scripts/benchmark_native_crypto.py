@@ -24,10 +24,7 @@ REPEATS = 9
 KEY = bytes.fromhex("00112233445566778899aabbccddeeff")
 FIRST_BLOCK = 12345
 
-EXPECTED_SHA256 = (
-    "56a3bbaf2b365b4734f99241ff9b550b2"
-    "d4040b9a5b72481e18b6fee4c23b50c"
-)
+EXPECTED_SHA256 = "56a3bbaf2b365b4734f99241ff9b550b2d4040b9a5b72481e18b6fee4c23b50c"
 
 CHUNK_SIZES = [
     64 * 1024,
@@ -81,7 +78,7 @@ def benchmark_once(
         len(payload),
         chunk_size,
     ):
-        chunk = payload[offset:offset + chunk_size]
+        chunk = payload[offset : offset + chunk_size]
 
         result = operation(
             KEY,
@@ -89,16 +86,14 @@ def benchmark_once(
             chunk,
         )
 
-        output[offset:offset + len(chunk)] = result
+        output[offset : offset + len(chunk)] = result
 
     elapsed = time.perf_counter() - start
 
     digest = hashlib.sha256(output).hexdigest()
 
     if digest != EXPECTED_SHA256:
-        raise RuntimeError(
-            f"Output hash mismatch: {digest}"
-        )
+        raise RuntimeError(f"Output hash mismatch: {digest}")
 
     return len(payload) / MIB / elapsed
 
@@ -106,11 +101,7 @@ def benchmark_once(
 def coefficient_of_variation(
     measurements: list[float],
 ) -> float:
-    return (
-        statistics.stdev(measurements)
-        / statistics.mean(measurements)
-        * 100
-    )
+    return statistics.stdev(measurements) / statistics.mean(measurements) * 100
 
 
 def main() -> None:
@@ -121,14 +112,10 @@ def main() -> None:
     active = get_backend()
 
     if not active.is_native:
-        raise RuntimeError(
-            "Native acceleration is not active."
-        )
+        raise RuntimeError("Native acceleration is not active.")
 
     if active.name != native.name:
-        raise RuntimeError(
-            "Native backend selection mismatch."
-        )
+        raise RuntimeError("Native backend selection mismatch.")
 
     operations: dict[str, CryptFunction] = {
         "Python": fallback.debug_crypt,
@@ -161,10 +148,7 @@ def main() -> None:
     print()
 
     for chunk_size in CHUNK_SIZES:
-        measurements: dict[str, list[float]] = {
-            name: []
-            for name in operations
-        }
+        measurements: dict[str, list[float]] = {name: [] for name in operations}
 
         names = list(operations)
 
@@ -183,10 +167,7 @@ def main() -> None:
         for repeat in range(REPEATS):
             rotation = repeat % len(names)
 
-            order = (
-                names[rotation:]
-                + names[:rotation]
-            )
+            order = names[rotation:] + names[:rotation]
 
             for name in order:
                 throughput = benchmark_once(
@@ -203,10 +184,7 @@ def main() -> None:
 
             print(
                 f"  Repeat {repeat + 1}/{REPEATS}: "
-                + ", ".join(
-                    f"{name}={measurements[name][-1]:.2f}"
-                    for name in names
-                )
+                + ", ".join(f"{name}={measurements[name][-1]:.2f}" for name in names)
             )
 
         results[chunk_size] = measurements
@@ -217,21 +195,13 @@ def main() -> None:
     print()
 
     print(
-        f"{'Chunk':>8}"
-        f"{'Python':>12}"
-        f"{'Extension':>12}"
-        f"{'Adapter':>12}"
-        f"{'Engine':>12}"
-        f"{'Speedup':>12}"
+        f"{'Chunk':>8}{'Python':>12}{'Extension':>12}{'Adapter':>12}{'Engine':>12}{'Speedup':>12}"
     )
 
     print("-" * 68)
 
     for chunk_size, measurements in results.items():
-        medians = {
-            name: statistics.median(values)
-            for name, values in measurements.items()
-        }
+        medians = {name: statistics.median(values) for name, values in measurements.items()}
 
         speedup = medians["Engine"] / medians["Python"]
 
@@ -248,20 +218,13 @@ def main() -> None:
     print("COEFFICIENT OF VARIATION")
     print()
 
-    print(
-        f"{'Chunk':>8}"
-        f"{'Python':>12}"
-        f"{'Extension':>12}"
-        f"{'Adapter':>12}"
-        f"{'Engine':>12}"
-    )
+    print(f"{'Chunk':>8}{'Python':>12}{'Extension':>12}{'Adapter':>12}{'Engine':>12}")
 
     print("-" * 56)
 
     for chunk_size, measurements in results.items():
         variations = {
-            name: coefficient_of_variation(values)
-            for name, values in measurements.items()
+            name: coefficient_of_variation(values) for name, values in measurements.items()
         }
 
         print(
@@ -273,19 +236,12 @@ def main() -> None:
         )
 
     default = {
-        name: statistics.median(values)
-        for name, values in results[
-            DEFAULT_CHUNK_SIZE
-        ].items()
+        name: statistics.median(values) for name, values in results[DEFAULT_CHUNK_SIZE].items()
     }
 
-    adapter_overhead = (
-        default["Extension"] / default["Adapter"] - 1
-    ) * 100
+    adapter_overhead = (default["Extension"] / default["Adapter"] - 1) * 100
 
-    engine_overhead = (
-        default["Extension"] / default["Engine"] - 1
-    ) * 100
+    engine_overhead = (default["Extension"] / default["Engine"] - 1) * 100
 
     print()
     print("DEFAULT CHUNK SIZE: 256 KiB")
@@ -298,19 +254,13 @@ def main() -> None:
     print(f"Adapter overhead: {adapter_overhead:.2f}%")
     print(f"Engine overhead: {engine_overhead:.2f}%")
 
-    print(
-        "Engine speedup over Python: "
-        f"{default['Engine'] / default['Python']:.2f}x"
-    )
+    print(f"Engine speedup over Python: {default['Engine'] / default['Python']:.2f}x")
 
     print()
     print("OVERALL RESULTS")
     print(f"Timed measurements: {timed_measurements}")
     print(f"Output hashes verified: {verified_hashes}")
-    print(
-        f"Elapsed time: "
-        f"{time.perf_counter() - started:.2f}s"
-    )
+    print(f"Elapsed time: {time.perf_counter() - started:.2f}s")
     print("All output hashes matched.")
     print("PYTHON NATIVE CRYPTO BENCHMARK COMPLETE")
 

@@ -21,9 +21,7 @@ def benchmark(
     functions: dict[str, CryptFunction],
     chunk_size: int,
 ) -> dict[str, list[float]]:
-    samples: dict[str, list[float]] = {
-        name: [] for name in functions
-    }
+    samples: dict[str, list[float]] = {name: [] for name in functions}
 
     payload_mib = PAYLOAD_SIZE / (1024 * 1024)
 
@@ -35,10 +33,7 @@ def benchmark(
     for repeat in range(REPEATS):
         start_index = repeat % len(names)
 
-        order = (
-            names[start_index:]
-            + names[:start_index]
-        )
+        order = names[start_index:] + names[:start_index]
 
         for name in order:
             start = perf_counter()
@@ -50,9 +45,7 @@ def benchmark(
 
             elapsed = perf_counter() - start
 
-            samples[name].append(
-                payload_mib / elapsed
-            )
+            samples[name].append(payload_mib / elapsed)
 
     return samples
 
@@ -60,11 +53,7 @@ def benchmark(
 def coefficient_of_variation(
     samples: list[float],
 ) -> float:
-    return (
-        statistics.stdev(samples)
-        / statistics.mean(samples)
-        * 100
-    )
+    return statistics.stdev(samples) / statistics.mean(samples) * 100
 
 
 def percentage_change(
@@ -75,13 +64,9 @@ def percentage_change(
 
 
 def main() -> None:
-    experimental = NativeBackend(
-        "libdebug_crypt_arm64.dylib"
-    )
+    experimental = NativeBackend("libdebug_crypt_arm64.dylib")
 
-    production = NativeBackend(
-        "libdebug_crypt_arm64_production.dylib"
-    )
+    production = NativeBackend("libdebug_crypt_arm64_production.dylib")
 
     functions: dict[str, CryptFunction] = {
         "Experimental": experimental.fused_crypt,
@@ -112,15 +97,9 @@ def main() -> None:
         experimental,
     )
 
-    error_checks = (
-        verify_native_errors(experimental)
-        + verify_native_errors(production)
-    )
+    error_checks = verify_native_errors(experimental) + verify_native_errors(production)
 
-    buffer_checks = (
-        verify_native_buffers(experimental)
-        + verify_native_buffers(production)
-    )
+    buffer_checks = verify_native_buffers(experimental) + verify_native_buffers(production)
 
     print(f"Correctness comparisons: {comparisons}")
     print(f"Native error-path checks: {error_checks}")
@@ -130,13 +109,7 @@ def main() -> None:
 
     print("BENCHMARK RESULTS — MiB/s")
 
-    print(
-        f"{'Chunk':>10}"
-        f"{'Experimental':>15}"
-        f"{'Separate':>12}"
-        f"{'Fused':>12}"
-        f"{'Change':>11}"
-    )
+    print(f"{'Chunk':>10}{'Experimental':>15}{'Separate':>12}{'Fused':>12}{'Change':>11}")
 
     print("-" * 60)
 
@@ -153,10 +126,7 @@ def main() -> None:
             )
 
             if actual_hash != EXPECTED_HASH:
-                raise AssertionError(
-                    f"Payload hash mismatch: {name}, "
-                    f"chunk={chunk_size}"
-                )
+                raise AssertionError(f"Payload hash mismatch: {name}, chunk={chunk_size}")
 
             hash_checks += 1
 
@@ -165,10 +135,7 @@ def main() -> None:
             chunk_size,
         )
 
-        speeds = {
-            name: statistics.median(values)
-            for name, values in samples.items()
-        }
+        speeds = {name: statistics.median(values) for name, values in samples.items()}
 
         results[chunk_size] = speeds
 
@@ -226,61 +193,30 @@ def main() -> None:
     print()
     print("OVERALL RESULTS")
 
-    print(
-        "Experimental fused throughput: "
-        f"{default['Experimental']:.2f} MiB/s"
-    )
+    print(f"Experimental fused throughput: {default['Experimental']:.2f} MiB/s")
 
-    print(
-        "Production separate throughput: "
-        f"{default['Separate']:.2f} MiB/s"
-    )
+    print(f"Production separate throughput: {default['Separate']:.2f} MiB/s")
 
-    print(
-        "Production fused throughput: "
-        f"{default['Fused']:.2f} MiB/s"
-    )
+    print(f"Production fused throughput: {default['Fused']:.2f} MiB/s")
 
-    print(
-        "Production performance change: "
-        f"{production_change:+.2f}%"
-    )
+    print(f"Production performance change: {production_change:+.2f}%")
 
-    print(
-        "Production XOR fusion improvement: "
-        f"{fusion_gain:+.2f}%"
-    )
+    print(f"Production XOR fusion improvement: {fusion_gain:+.2f}%")
 
-    print(
-        "Fastest production fused chunk: "
-        f"{fastest_chunk // 1024} KiB"
-    )
+    print(f"Fastest production fused chunk: {fastest_chunk // 1024} KiB")
 
-    print(
-        "Fastest production fused throughput: "
-        f"{fastest_speed:.2f} MiB/s"
-    )
+    print(f"Fastest production fused throughput: {fastest_speed:.2f} MiB/s")
 
-    print(
-        "250 MiB/s reference target: "
-        f"{default['Fused'] / 250 * 100:.2f}%"
-    )
+    print(f"250 MiB/s reference target: {default['Fused'] / 250 * 100:.2f}%")
 
-    print(
-        "500 MiB/s stretch target: "
-        f"{default['Fused'] / 500 * 100:.2f}%"
-    )
+    print(f"500 MiB/s stretch target: {default['Fused'] / 500 * 100:.2f}%")
 
     print()
     print(f"SHA-256: {EXPECTED_HASH}")
     print(f"Payload hash checks: {hash_checks}")
     print("All payload hashes match.")
 
-    timed_runs = (
-        len(CHUNK_SIZES)
-        * len(functions)
-        * REPEATS
-    )
+    timed_runs = len(CHUNK_SIZES) * len(functions) * REPEATS
 
     print(f"Timed benchmark runs: {timed_runs}")
     print(f"Benchmark time: {perf_counter() - start:.2f}s")

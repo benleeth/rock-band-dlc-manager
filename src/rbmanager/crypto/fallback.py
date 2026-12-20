@@ -31,42 +31,27 @@ class PythonCryptoBackend:
             raise TypeError("key must be bytes")
 
         if len(key) != KEY_SIZE:
-            raise ValueError(
-                "key must contain exactly 16 bytes"
-            )
+            raise ValueError("key must contain exactly 16 bytes")
 
-        if not isinstance(first_block, int) or isinstance(
-            first_block, bool
-        ):
-            raise TypeError(
-                "first_block must be an integer"
-            )
+        if not isinstance(first_block, int) or isinstance(first_block, bool):
+            raise TypeError("first_block must be an integer")
 
         if not 0 <= first_block <= MAX_COUNTER:
-            raise OverflowError(
-                "first_block exceeds uint64 range"
-            )
+            raise OverflowError("first_block exceeds uint64 range")
 
         if not isinstance(size, int) or isinstance(size, bool):
             raise TypeError("size must be an integer")
 
         if not -sys.maxsize - 1 <= size <= sys.maxsize:
-            raise OverflowError(
-                "size exceeds platform integer range"
-            )
+            raise OverflowError("size exceeds platform integer range")
 
         if size < 0:
             raise ValueError("size must not be negative")
 
         block_count = (size + BLOCK_SIZE - 1) // BLOCK_SIZE
 
-        if (
-            block_count
-            and block_count - 1 > MAX_COUNTER - first_block
-        ):
-            raise OverflowError(
-                "cryptographic counter range exceeds uint64"
-            )
+        if block_count and block_count - 1 > MAX_COUNTER - first_block:
+            raise OverflowError("cryptographic counter range exceeds uint64")
 
     @staticmethod
     def _generate_keystream(
@@ -77,11 +62,7 @@ class PythonCryptoBackend:
         if size == 0:
             return b""
 
-        prefix = (
-            key[:8] * 2
-            + key[8:] * 2
-            + bytes(24)
-        )
+        prefix = key[:8] * 2 + key[8:] * 2 + bytes(24)
 
         block_count = (size + BLOCK_SIZE - 1) // BLOCK_SIZE
         batch_blocks = KEYSTREAM_BATCH_SIZE // BLOCK_SIZE

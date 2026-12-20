@@ -1,4 +1,3 @@
-
 import ctypes
 import hashlib
 import statistics
@@ -29,29 +28,19 @@ CHUNK_SIZES = (
     8 * 1024 * 1024,
 )
 
-EXPECTED_HASH = (
-    "56a3bbaf2b365b4734f99241ff9b550b2d"
-    "4040b9a5b72481e18b6fee4c23b50c"
-)
+EXPECTED_HASH = "56a3bbaf2b365b4734f99241ff9b550b2d4040b9a5b72481e18b6fee4c23b50c"
 
 BASELINE = "Original AVX2"
 REPEATS = 7
 
 LIBRARIES = {
-    "Original AVX2":
-        "libdebug_keystream_avx2.dylib",
-    "Precomputed":
-        "libdebug_keystream_avx2_precomputed.dylib",
-    "Transposed":
-        "libdebug_keystream_avx2_transpose.dylib",
-    "Vectorized counters":
-        "libdebug_keystream_avx2_counters.dylib",
-    "Five-round unrolling":
-        "libdebug_keystream_avx2_unrolled.dylib",
-    "Full unrolling":
-        "libdebug_keystream_avx2_unrolled_full.dylib",
-    "Rolling schedule":
-        "libdebug_keystream_avx2_rolling.dylib",
+    "Original AVX2": "libdebug_keystream_avx2.dylib",
+    "Precomputed": "libdebug_keystream_avx2_precomputed.dylib",
+    "Transposed": "libdebug_keystream_avx2_transpose.dylib",
+    "Vectorized counters": "libdebug_keystream_avx2_counters.dylib",
+    "Five-round unrolling": "libdebug_keystream_avx2_unrolled.dylib",
+    "Full unrolling": "libdebug_keystream_avx2_unrolled_full.dylib",
+    "Rolling schedule": "libdebug_keystream_avx2_rolling.dylib",
 }
 
 
@@ -113,9 +102,7 @@ class NativeBackend:
         )
 
         if status != 0:
-            raise RuntimeError(
-                f"{self.name}: native error {status}"
-            )
+            raise RuntimeError(f"{self.name}: native error {status}")
 
         return output.raw
 
@@ -164,10 +151,7 @@ class BenchmarkResult:
 
 
 def load_backends() -> list[NativeBackend]:
-    return [
-        NativeBackend(name, filename)
-        for name, filename in LIBRARIES.items()
-    ]
+    return [NativeBackend(name, filename) for name, filename in LIBRARIES.items()]
 
 
 def verify_correctness(
@@ -232,10 +216,7 @@ def verify_correctness(
 
                     if actual != expected:
                         raise AssertionError(
-                            f"{backend.name}: "
-                            f"key={key.hex()}, "
-                            f"counter={counter}, "
-                            f"size={size}"
+                            f"{backend.name}: key={key.hex()}, counter={counter}, size={size}"
                         )
 
                     comparisons += 1
@@ -254,9 +235,7 @@ def verify_correctness(
         )
 
         if actual != expected:
-            raise AssertionError(
-                f"{backend.name}: maximum counter mismatch"
-            )
+            raise AssertionError(f"{backend.name}: maximum counter mismatch")
 
         comparisons += 1
 
@@ -269,9 +248,7 @@ def verify_correctness(
         except OverflowError:
             comparisons += 1
         else:
-            raise AssertionError(
-                f"{backend.name}: overflow not rejected"
-            )
+            raise AssertionError(f"{backend.name}: overflow not rejected")
 
     return comparisons
 
@@ -327,8 +304,7 @@ def verify_payloads(
 
             if actual != EXPECTED_HASH:
                 raise AssertionError(
-                    f"{backend.name}: payload hash mismatch "
-                    f"at chunk size {chunk_size}"
+                    f"{backend.name}: payload hash mismatch at chunk size {chunk_size}"
                 )
 
             comparisons += 1
@@ -342,10 +318,7 @@ def benchmark_chunk(
     backends: list[NativeBackend],
     chunk_size: int,
 ) -> list[BenchmarkResult]:
-    samples: dict[str, list[float]] = {
-        backend.name: []
-        for backend in backends
-    }
+    samples: dict[str, list[float]] = {backend.name: [] for backend in backends}
 
     # Warm up each implementation before timing.
     for backend in backends:
@@ -359,10 +332,7 @@ def benchmark_chunk(
     for repeat in range(REPEATS):
         start_index = repeat % len(backends)
 
-        order = (
-            backends[start_index:]
-            + backends[:start_index]
-        )
+        order = backends[start_index:] + backends[:start_index]
 
         for backend in order:
             start = perf_counter()
@@ -374,9 +344,7 @@ def benchmark_chunk(
 
             elapsed = perf_counter() - start
 
-            throughput = (
-                PAYLOAD_SIZE / (1024 * 1024)
-            ) / elapsed
+            throughput = (PAYLOAD_SIZE / (1024 * 1024)) / elapsed
 
             samples[backend.name].append(throughput)
 
@@ -393,20 +361,9 @@ def benchmark_chunk(
 def print_chunk_results(
     results: list[BenchmarkResult],
 ) -> None:
-    baseline = next(
-        result.median
-        for result in results
-        if result.name == BASELINE
-    )
+    baseline = next(result.median for result in results if result.name == BASELINE)
 
-    print(
-        f"{'Implementation':<24}"
-        f"{'Median':>10}"
-        f"{'Min':>10}"
-        f"{'Max':>10}"
-        f"{'CV %':>9}"
-        f"{'Speedup':>10}"
-    )
+    print(f"{'Implementation':<24}{'Median':>10}{'Min':>10}{'Max':>10}{'CV %':>9}{'Speedup':>10}")
 
     print("-" * 73)
 
@@ -429,22 +386,14 @@ def print_summary(
     results: list[BenchmarkResult],
 ) -> None:
     defaults = sorted(
-        (
-            result
-            for result in results
-            if result.chunk_size == DEFAULT_CHUNK_SIZE
-        ),
+        (result for result in results if result.chunk_size == DEFAULT_CHUNK_SIZE),
         key=lambda item: item.median,
         reverse=True,
     )
 
     winner = defaults[0]
 
-    baseline = next(
-        result
-        for result in defaults
-        if result.name == BASELINE
-    )
+    baseline = next(result for result in defaults if result.name == BASELINE)
 
     fastest = max(
         results,
@@ -459,30 +408,15 @@ def print_summary(
     print(f"Default throughput: {winner.median:.2f} MiB/s")
     print(f"Default variation: {winner.variation:.2f}%")
 
-    print(
-        "Improvement over original AVX2: "
-        f"{(winner.median / baseline.median - 1) * 100:.2f}%"
-    )
+    print(f"Improvement over original AVX2: {(winner.median / baseline.median - 1) * 100:.2f}%")
 
-    print(
-        f"Fastest configuration: {fastest.name}, "
-        f"{fastest.chunk_size // 1024} KiB"
-    )
+    print(f"Fastest configuration: {fastest.name}, {fastest.chunk_size // 1024} KiB")
 
-    print(
-        f"Peak median throughput: "
-        f"{fastest.median:.2f} MiB/s"
-    )
+    print(f"Peak median throughput: {fastest.median:.2f} MiB/s")
 
-    print(
-        f"250 MiB/s target: "
-        f"{winner.median / 250 * 100:.2f}%"
-    )
+    print(f"250 MiB/s target: {winner.median / 250 * 100:.2f}%")
 
-    print(
-        f"500 MiB/s stretch target: "
-        f"{winner.median / 500 * 100:.2f}%"
-    )
+    print(f"500 MiB/s stretch target: {winner.median / 500 * 100:.2f}%")
 
 
 def main() -> None:
@@ -492,8 +426,7 @@ def main() -> None:
 
     if REPEATS != len(backends):
         raise ValueError(
-            "Repetitions must equal backend count "
-            "for balanced execution-order rotation."
+            "Repetitions must equal backend count for balanced execution-order rotation."
         )
 
     print("ROCK BAND DLC CONTROLLED AVX2 BENCHMARK")

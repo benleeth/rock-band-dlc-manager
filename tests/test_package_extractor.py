@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -295,18 +296,15 @@ def test_detect_source_change_during_extraction(
     source,
     monkeypatch,
 ):
-    original_iter_chunks = extractor.payload_reader.iter_chunks
+    original_parallel_chunks = extractor.payload_reader.parallel_chunks
     modified = False
 
-    def iter_chunks(stream, header, item, **kwargs):
+    @contextmanager
+    def parallel_chunks(stream, header, item, **kwargs):
         nonlocal modified
 
-        yield from original_iter_chunks(
-            stream,
-            header,
-            item,
-            **kwargs,
-        )
+        with original_parallel_chunks(stream, header, item, **kwargs) as chunks:
+            yield chunks
 
         if not modified:
             with source.open("ab") as output:
@@ -316,8 +314,8 @@ def test_detect_source_change_during_extraction(
 
     monkeypatch.setattr(
         extractor.payload_reader,
-        "iter_chunks",
-        iter_chunks,
+        "parallel_chunks",
+        parallel_chunks,
     )
 
     with pytest.raises(SourceIdentityError):
@@ -335,21 +333,18 @@ def test_inspection_and_extraction_use_same_stream(
     streams = []
 
     original_inspect = extractor.inspector.inspect
-    original_iter_chunks = extractor.payload_reader.iter_chunks
+    original_parallel_chunks = extractor.payload_reader.parallel_chunks
 
     def inspect(stream):
         streams.append(stream)
         return original_inspect(stream)
 
-    def iter_chunks(stream, header, item, **kwargs):
+    @contextmanager
+    def parallel_chunks(stream, header, item, **kwargs):
         streams.append(stream)
 
-        yield from original_iter_chunks(
-            stream,
-            header,
-            item,
-            **kwargs,
-        )
+        with original_parallel_chunks(stream, header, item, **kwargs) as chunks:
+            yield chunks
 
     monkeypatch.setattr(
         extractor.inspector,
@@ -359,8 +354,8 @@ def test_inspection_and_extraction_use_same_stream(
 
     monkeypatch.setattr(
         extractor.payload_reader,
-        "iter_chunks",
-        iter_chunks,
+        "parallel_chunks",
+        parallel_chunks,
     )
 
     extractor.extract(source)
@@ -384,7 +379,7 @@ def test_cleanup_after_payload_read_failure(
 
     monkeypatch.setattr(
         extractor.payload_reader,
-        "iter_chunks",
+        "parallel_chunks",
         fail,
     )
 
@@ -404,15 +399,18 @@ def test_cleanup_after_partial_payload(
     source,
     monkeypatch,
 ):
-    def iter_chunks(*args, **kwargs):
-        yield b"partial"
+    @contextmanager
+    def parallel_chunks(*args, **kwargs):
+        def interrupted():
+            yield b"partial"
+            raise PayloadReadError("Interrupted payload")
 
-        raise PayloadReadError("Interrupted payload")
+        yield interrupted()
 
     monkeypatch.setattr(
         extractor.payload_reader,
-        "iter_chunks",
-        iter_chunks,
+        "parallel_chunks",
+        parallel_chunks,
     )
 
     with pytest.raises(
@@ -430,13 +428,14 @@ def test_cleanup_after_payload_size_mismatch(
     source,
     monkeypatch,
 ):
-    def iter_chunks(*args, **kwargs):
-        yield b"x"
+    @contextmanager
+    def parallel_chunks(*args, **kwargs):
+        yield iter((b"x",))
 
     monkeypatch.setattr(
         extractor.payload_reader,
-        "iter_chunks",
-        iter_chunks,
+        "parallel_chunks",
+        parallel_chunks,
     )
 
     with pytest.raises(
@@ -544,7 +543,7 @@ def test_cleanup_after_interruption(
 
     monkeypatch.setattr(
         extractor.payload_reader,
-        "iter_chunks",
+        "parallel_chunks",
         fail,
     )
 
@@ -568,7 +567,7 @@ def test_cleanup_failure_preserves_original_exception(
 
     monkeypatch.setattr(
         extractor.payload_reader,
-        "iter_chunks",
+        "parallel_chunks",
         fail_payload,
     )
 
@@ -606,7 +605,7 @@ def test_failed_extraction_preserves_existing_workspace(
 
     monkeypatch.setattr(
         extractor.payload_reader,
-        "iter_chunks",
+        "parallel_chunks",
         fail,
     )
 

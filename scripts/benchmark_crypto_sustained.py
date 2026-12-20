@@ -117,19 +117,24 @@ def main() -> None:
                     samples.append(rate)
                     cores.append(cpu)
                     verified += 1
-                    print(f"chunk={chunk // 1024:4} KiB workers={count:2} "
-                          f"repeat={repeat + 1}: {rate:8.2f} MiB/s; "
-                          f"CPU eq={cpu:.2f}; pending={pending}; elapsed={elapsed:.3f}s")
+                    print(
+                        f"chunk={chunk // 1024:4} KiB workers={count:2} "
+                        f"repeat={repeat + 1}: {rate:8.2f} MiB/s; "
+                        f"CPU eq={cpu:.2f}; pending={pending}; elapsed={elapsed:.3f}s"
+                    )
             results[chunk, count] = (
-                statistics.median(samples), statistics.median(cores),
+                statistics.median(samples),
+                statistics.median(cores),
                 statistics.stdev(samples) / statistics.mean(samples) * 100,
             )
     print("\nSUMMARY (median throughput)")
     print("Chunk KiB  Workers      MiB/s   Speedup  Efficiency   CPU eq       CV")
     for (chunk, count), (rate, cpu, cv) in results.items():
         speedup = rate / results[chunk, 1][0]
-        print(f"{chunk // 1024:9} {count:8} {rate:10.2f} {speedup:8.2f}x "
-              f"{speedup / count:10.2%} {cpu:8.2f} {cv:7.2f}%")
+        print(
+            f"{chunk // 1024:9} {count:8} {rate:10.2f} {speedup:8.2f}x "
+            f"{speedup / count:10.2%} {cpu:8.2f} {cv:7.2f}%"
+        )
     rss = peak_rss_mib()
     print(f"Peak RSS: {rss:.2f} MiB" if rss is not None else "Peak RSS unavailable")
     print(f"Timed measurements: {len(results) * REPEATS}")

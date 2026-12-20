@@ -141,10 +141,7 @@ def test_debug_crypt_stream_with_python_fallback():
     backend = PythonCryptoBackend()
     data = bytes(range(32))
 
-    expected = bytes.fromhex(
-        "aa07645bcacf96ccc39c81af53c738c5b"
-        "c0b2bb8341d391ae23dc6d3e6acf940"
-    )
+    expected = bytes.fromhex("aa07645bcacf96ccc39c81af53c738c5bc0b2bb8341d391ae23dc6d3e6acf940")
 
     with patch(
         "rbmanager.vendor.pykg.engine.get_backend",

@@ -104,11 +104,7 @@ native_extension = Extension(
 
 
 setup(
-    ext_modules=(
-        []
-        if os.environ.get("RB_DISABLE_NATIVE") == "1"
-        else [native_extension]
-    ),
+    ext_modules=([] if os.environ.get("RB_DISABLE_NATIVE") == "1" else [native_extension]),
     cmdclass={
         "build_ext": NativeBuildExt,
     },

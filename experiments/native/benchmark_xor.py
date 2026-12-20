@@ -12,9 +12,7 @@ from rbmanager.vendor.pykg.engine import debug_keystream
 
 NATIVE_DIRECTORY = Path(__file__).resolve().parent
 
-KEY = bytes.fromhex(
-    "00112233445566778899aabbccddeeff"
-)
+KEY = bytes.fromhex("00112233445566778899aabbccddeeff")
 
 FIRST_BLOCK = 12345
 MAX_COUNTER = (1 << 64) - 1
@@ -32,23 +30,16 @@ CHUNK_SIZES = (
     8 * 1024 * 1024,
 )
 
-EXPECTED_HASH = (
-    "56a3bbaf2b365b4734f99241ff9b550b2"
-    "d4040b9a5b72481e18b6fee4c23b50c"
-)
+EXPECTED_HASH = "56a3bbaf2b365b4734f99241ff9b550b2d4040b9a5b72481e18b6fee4c23b50c"
 
 CryptFunction = Callable[[bytes, int, bytes], bytes]
 
 
 class NativeBackend:
     def __init__(self, filename: str) -> None:
-        self.library = ctypes.CDLL(
-            str(NATIVE_DIRECTORY / filename)
-        )
+        self.library = ctypes.CDLL(str(NATIVE_DIRECTORY / filename))
 
-        self.keystream_function = (
-            self.library.rb_debug_keystream
-        )
+        self.keystream_function = self.library.rb_debug_keystream
 
         self.keystream_function.argtypes = [
             ctypes.c_void_p,
@@ -93,10 +84,7 @@ class NativeBackend:
 
         block_count = (size + 15) // 16
 
-        if (
-            block_count
-            and block_count - 1 > MAX_COUNTER - first_block
-        ):
+        if block_count and block_count - 1 > MAX_COUNTER - first_block:
             raise OverflowError("Counter would overflow.")
 
     def keystream(
@@ -120,9 +108,7 @@ class NativeBackend:
         )
 
         if result != 0:
-            raise RuntimeError(
-                f"Native keystream failed: {result}"
-            )
+            raise RuntimeError(f"Native keystream failed: {result}")
 
         return output.raw
 
@@ -147,9 +133,7 @@ class NativeBackend:
         data: bytes,
     ) -> bytes:
         if self.crypt_function is None:
-            raise RuntimeError(
-                "Native fused function is unavailable."
-            )
+            raise RuntimeError("Native fused function is unavailable.")
 
         size = len(data)
 
@@ -169,9 +153,7 @@ class NativeBackend:
         )
 
         if result != 0:
-            raise RuntimeError(
-                f"Native crypt failed: {result}"
-            )
+            raise RuntimeError(f"Native crypt failed: {result}")
 
         return output.raw
 
@@ -269,11 +251,7 @@ def verify_correctness(
 
                 for result in results:
                     if result != expected:
-                        raise AssertionError(
-                            "Crypt mismatch: "
-                            f"counter={counter}, "
-                            f"size={size}"
-                        )
+                        raise AssertionError(f"Crypt mismatch: counter={counter}, size={size}")
 
                     comparisons += 1
 
@@ -284,9 +262,7 @@ def verify_correctness(
                 )
 
                 if restored != data:
-                    raise AssertionError(
-                        "Round-trip mismatch."
-                    )
+                    raise AssertionError("Round-trip mismatch.")
 
                 comparisons += 1
 
@@ -306,9 +282,7 @@ def verify_correctness(
         )
 
         if actual != expected:
-            raise AssertionError(
-                "Maximum counter mismatch."
-            )
+            raise AssertionError("Maximum counter mismatch.")
 
         comparisons += 1
 
@@ -321,9 +295,7 @@ def verify_correctness(
     except OverflowError:
         comparisons += 1
     else:
-        raise AssertionError(
-            "Counter overflow was not rejected."
-        )
+        raise AssertionError("Counter overflow was not rejected.")
 
     return comparisons
 
@@ -334,9 +306,7 @@ def verify_native_errors(
     function = backend.crypt_function
 
     if function is None:
-        raise RuntimeError(
-            "Native fused function is unavailable."
-        )
+        raise RuntimeError("Native fused function is unavailable.")
 
     key = ctypes.c_char_p(KEY)
     data = ctypes.create_string_buffer(32)
@@ -379,10 +349,7 @@ def verify_native_errors(
         actual = function(*arguments)
 
         if actual != expected:
-            raise AssertionError(
-                f"{description}: expected {expected}, "
-                f"received {actual}"
-            )
+            raise AssertionError(f"{description}: expected {expected}, received {actual}")
 
     return len(cases)
 
@@ -393,9 +360,7 @@ def verify_native_buffers(
     function = backend.crypt_function
 
     if function is None:
-        raise RuntimeError(
-            "Native fused function is unavailable."
-        )
+        raise RuntimeError("Native fused function is unavailable.")
 
     rng = random.Random(54321)
     comparisons = 0
@@ -424,15 +389,13 @@ def verify_native_buffers(
         )
 
         if result != 0 or buffer.raw != expected:
-            raise AssertionError(
-                f"In-place processing failed: {size}"
-            )
+            raise AssertionError(f"In-place processing failed: {size}")
 
         comparisons += 1
 
         # Verify output guard bytes remain intact.
         guard_size = 16
-        sentinel = b"\xA5" * guard_size
+        sentinel = b"\xa5" * guard_size
 
         guarded = ctypes.create_string_buffer(
             sentinel + bytes(size) + sentinel,
@@ -452,17 +415,10 @@ def verify_native_buffers(
             size,
         )
 
-        expected_buffer = (
-            sentinel + expected + sentinel
-        )
+        expected_buffer = sentinel + expected + sentinel
 
-        if (
-            result != 0
-            or guarded.raw != expected_buffer
-        ):
-            raise AssertionError(
-                f"Guarded output failed: {size}"
-            )
+        if result != 0 or guarded.raw != expected_buffer:
+            raise AssertionError(f"Guarded output failed: {size}")
 
         comparisons += 1
 
@@ -477,11 +433,7 @@ def process_payload(
 ) -> str | None:
     data = bytes([0xAA]) * chunk_size
 
-    digest = (
-        hashlib.sha256()
-        if calculate_hash
-        else None
-    )
+    digest = hashlib.sha256() if calculate_hash else None
 
     offset = 0
 
@@ -491,11 +443,7 @@ def process_payload(
             PAYLOAD_SIZE - offset,
         )
 
-        chunk = (
-            data
-            if size == chunk_size
-            else data[:size]
-        )
+        chunk = data if size == chunk_size else data[:size]
 
         result = function(
             KEY,
@@ -518,10 +466,7 @@ def benchmark(
     functions: dict[str, CryptFunction],
     chunk_size: int,
 ) -> dict[str, float]:
-    timings: dict[str, list[float]] = {
-        name: []
-        for name in functions
-    }
+    timings: dict[str, list[float]] = {name: [] for name in functions}
 
     # Warm up every implementation.
     for function in functions.values():
@@ -534,10 +479,7 @@ def benchmark(
     for repeat in range(REPEATS):
         start_index = repeat % len(names)
 
-        order = (
-            names[start_index:]
-            + names[:start_index]
-        )
+        order = names[start_index:] + names[:start_index]
 
         for name in order:
             start = perf_counter()
@@ -553,20 +495,13 @@ def benchmark(
 
     payload_mib = PAYLOAD_SIZE / (1024 * 1024)
 
-    return {
-        name: payload_mib / statistics.median(values)
-        for name, values in timings.items()
-    }
+    return {name: payload_mib / statistics.median(values) for name, values in timings.items()}
 
 
 def main() -> None:
-    original = NativeBackend(
-        "libdebug_keystream_arm64_full.dylib"
-    )
+    original = NativeBackend("libdebug_keystream_arm64_full.dylib")
 
-    fused = NativeBackend(
-        "libdebug_crypt_arm64.dylib"
-    )
+    fused = NativeBackend("libdebug_crypt_arm64.dylib")
 
     functions: dict[str, CryptFunction] = {
         "Python": python_crypt,
@@ -599,14 +534,7 @@ def main() -> None:
 
     print("BENCHMARK RESULTS — MiB/s")
 
-    print(
-        f"{'Chunk':>10}"
-        f"{'Python':>12}"
-        f"{'ARM64':>12}"
-        f"{'Separate':>12}"
-        f"{'Fused':>12}"
-        f"{'Gain':>10}"
-    )
+    print(f"{'Chunk':>10}{'Python':>12}{'ARM64':>12}{'Separate':>12}{'Fused':>12}{'Gain':>10}")
 
     print("-" * 68)
 
@@ -623,10 +551,7 @@ def main() -> None:
             )
 
             if actual_hash != EXPECTED_HASH:
-                raise AssertionError(
-                    f"Payload hash mismatch: {name}, "
-                    f"chunk={chunk_size}"
-                )
+                raise AssertionError(f"Payload hash mismatch: {name}, chunk={chunk_size}")
 
         speeds = benchmark(
             functions,
@@ -635,9 +560,7 @@ def main() -> None:
 
         results[chunk_size] = speeds
 
-        gain = (
-            speeds["Fused"] / speeds["Separate"] - 1
-        ) * 100
+        gain = (speeds["Fused"] / speeds["Separate"] - 1) * 100
 
         label = f"{chunk_size // 1024} KiB"
 
@@ -659,53 +582,28 @@ def main() -> None:
 
     fastest_speed = results[fastest_chunk]["Fused"]
 
-    default_gain = (
-        default["Fused"] / default["Separate"] - 1
-    ) * 100
+    default_gain = (default["Fused"] / default["Separate"] - 1) * 100
 
-    original_gain = (
-        default["Fused"] / default["ARM64"] - 1
-    ) * 100
+    original_gain = (default["Fused"] / default["ARM64"] - 1) * 100
 
     print()
     print("OVERALL RESULTS")
 
-    print(
-        "Default original ARM64 throughput: "
-        f"{default['ARM64']:.2f} MiB/s"
-    )
+    print(f"Default original ARM64 throughput: {default['ARM64']:.2f} MiB/s")
 
-    print(
-        "Default separate XOR throughput: "
-        f"{default['Separate']:.2f} MiB/s"
-    )
+    print(f"Default separate XOR throughput: {default['Separate']:.2f} MiB/s")
 
-    print(
-        "Default fused XOR throughput: "
-        f"{default['Fused']:.2f} MiB/s"
-    )
+    print(f"Default fused XOR throughput: {default['Fused']:.2f} MiB/s")
 
     print(f"XOR fusion improvement: {default_gain:+.2f}%")
 
-    print(
-        "Improvement over original ARM64: "
-        f"{original_gain:+.2f}%"
-    )
+    print(f"Improvement over original ARM64: {original_gain:+.2f}%")
 
-    print(
-        "Fastest fused chunk: "
-        f"{fastest_chunk // 1024} KiB"
-    )
+    print(f"Fastest fused chunk: {fastest_chunk // 1024} KiB")
 
-    print(
-        "Fastest fused throughput: "
-        f"{fastest_speed:.2f} MiB/s"
-    )
+    print(f"Fastest fused throughput: {fastest_speed:.2f} MiB/s")
 
-    print(
-        "500 MiB/s stretch target: "
-        f"{default['Fused'] / 500 * 100:.2f}%"
-    )
+    print(f"500 MiB/s stretch target: {default['Fused'] / 500 * 100:.2f}%")
 
     print()
     print(f"SHA-256: {EXPECTED_HASH}")

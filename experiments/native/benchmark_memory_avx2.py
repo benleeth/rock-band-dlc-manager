@@ -1,4 +1,3 @@
-
 import argparse
 import json
 import resource
@@ -45,16 +44,11 @@ class MemoryResult:
 
     @property
     def additional_peak_bytes(self) -> int:
-        return (
-            self.processing_peak_bytes
-            - self.initial_peak_bytes
-        )
+        return self.processing_peak_bytes - self.initial_peak_bytes
 
 
 def peak_rss_bytes() -> int:
-    usage = resource.getrusage(
-        resource.RUSAGE_SELF
-    )
+    usage = resource.getrusage(resource.RUSAGE_SELF)
 
     peak = int(usage.ru_maxrss)
 
@@ -64,9 +58,7 @@ def peak_rss_bytes() -> int:
     if sys.platform.startswith("linux"):
         return peak * 1024
 
-    raise RuntimeError(
-        f"Unsupported RSS platform: {sys.platform}"
-    )
+    raise RuntimeError(f"Unsupported RSS platform: {sys.platform}")
 
 
 def python_crypt(
@@ -97,9 +89,7 @@ def get_implementation(
         if implementation.name == name:
             return implementation
 
-    raise ValueError(
-        f"Unknown implementation: {name}"
-    )
+    raise ValueError(f"Unknown implementation: {name}")
 
 
 def run_worker(
@@ -128,9 +118,7 @@ def run_worker(
 
         elapsed = perf_counter() - start
 
-        samples.append(
-            (PAYLOAD_SIZE / MIB) / elapsed
-        )
+        samples.append((PAYLOAD_SIZE / MIB) / elapsed)
 
     processing_peak = peak_rss_bytes()
 
@@ -145,10 +133,7 @@ def run_worker(
     final_peak = peak_rss_bytes()
 
     if payload_hash != EXPECTED_HASH:
-        raise AssertionError(
-            f"{name}: payload hash mismatch "
-            f"at chunk size {chunk_size}"
-        )
+        raise AssertionError(f"{name}: payload hash mismatch at chunk size {chunk_size}")
 
     return MemoryResult(
         implementation=name,
@@ -189,12 +174,7 @@ def run_subprocess(
 
 def print_header() -> None:
     print(
-        f"{'Implementation':<16}"
-        f"{'MiB/s':>10}"
-        f"{'Initial':>10}"
-        f"{'Peak':>10}"
-        f"{'Added':>10}"
-        f"{'Final':>10}"
+        f"{'Implementation':<16}{'MiB/s':>10}{'Initial':>10}{'Peak':>10}{'Added':>10}{'Final':>10}"
     )
 
     print("-" * 66)
@@ -237,25 +217,13 @@ def print_summary(
     print("\nMEMORY COMPARISON")
 
     for baseline in (python, rolling, separate):
-        peak_difference = (
-            baseline.processing_peak_bytes
-            - fused.processing_peak_bytes
-        )
+        peak_difference = baseline.processing_peak_bytes - fused.processing_peak_bytes
 
-        peak_reduction = (
-            peak_difference
-            / baseline.processing_peak_bytes
-            * 100
-        )
+        peak_reduction = peak_difference / baseline.processing_peak_bytes * 100
 
-        additional_difference = (
-            baseline.additional_peak_bytes
-            - fused.additional_peak_bytes
-        )
+        additional_difference = baseline.additional_peak_bytes - fused.additional_peak_bytes
 
-        print(
-            f"Fused vs {baseline.implementation}:"
-        )
+        print(f"Fused vs {baseline.implementation}:")
 
         print(
             f"  Processing peak reduction: "
@@ -263,79 +231,39 @@ def print_summary(
             f"({peak_reduction:+.2f}%)"
         )
 
-        print(
-            f"  Additional peak reduction: "
-            f"{additional_difference / MIB:+.2f} MiB"
-        )
+        print(f"  Additional peak reduction: {additional_difference / MIB:+.2f} MiB")
 
         if baseline.additional_peak_bytes > 0:
-            additional_reduction = (
-                additional_difference
-                / baseline.additional_peak_bytes
-                * 100
-            )
+            additional_reduction = additional_difference / baseline.additional_peak_bytes * 100
 
-            print(
-                f"  Additional peak reduction: "
-                f"{additional_reduction:+.2f}%"
-            )
+            print(f"  Additional peak reduction: {additional_reduction:+.2f}%")
         else:
-            print(
-                "  Additional peak reduction: "
-                "not measurable as a percentage"
-            )
+            print("  Additional peak reduction: not measurable as a percentage")
 
     fastest_fused = max(
-        (
-            result
-            for result in results
-            if result.implementation == "Fused"
-        ),
+        (result for result in results if result.implementation == "Fused"),
         key=lambda result: result.throughput,
     )
 
     largest_fused_peak = max(
-        result.processing_peak_bytes
-        for result in results
-        if result.implementation == "Fused"
+        result.processing_peak_bytes for result in results if result.implementation == "Fused"
     )
 
     print("\nOVERALL RESULTS")
 
-    print(
-        f"Default fused throughput: "
-        f"{fused.throughput:.2f} MiB/s"
-    )
+    print(f"Default fused throughput: {fused.throughput:.2f} MiB/s")
 
-    print(
-        f"Default fused processing peak: "
-        f"{fused.processing_peak_bytes / MIB:.2f} MiB"
-    )
+    print(f"Default fused processing peak: {fused.processing_peak_bytes / MIB:.2f} MiB")
 
-    print(
-        f"Default fused additional peak: "
-        f"{fused.additional_peak_bytes / MIB:.2f} MiB"
-    )
+    print(f"Default fused additional peak: {fused.additional_peak_bytes / MIB:.2f} MiB")
 
-    print(
-        f"Fastest fused chunk: "
-        f"{fastest_fused.chunk_size // 1024} KiB"
-    )
+    print(f"Fastest fused chunk: {fastest_fused.chunk_size // 1024} KiB")
 
-    print(
-        f"Peak fused throughput: "
-        f"{fastest_fused.throughput:.2f} MiB/s"
-    )
+    print(f"Peak fused throughput: {fastest_fused.throughput:.2f} MiB/s")
 
-    print(
-        f"Largest fused processing peak: "
-        f"{largest_fused_peak / MIB:.2f} MiB"
-    )
+    print(f"Largest fused processing peak: {largest_fused_peak / MIB:.2f} MiB")
 
-    print(
-        f"Default speedup over Python: "
-        f"{fused.throughput / python.throughput:.2f}x"
-    )
+    print(f"Default speedup over Python: {fused.throughput / python.throughput:.2f}x")
 
 
 def write_results(
@@ -352,9 +280,7 @@ def write_results(
     for result in results:
         record = asdict(result)
 
-        record["additional_peak_bytes"] = (
-            result.additional_peak_bytes
-        )
+        record["additional_peak_bytes"] = result.additional_peak_bytes
 
         records.append(record)
 
@@ -375,9 +301,7 @@ def write_results(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="AVX2 crypto memory benchmark"
-    )
+    parser = argparse.ArgumentParser(description="AVX2 crypto memory benchmark")
 
     parser.add_argument(
         "--worker",
@@ -398,22 +322,14 @@ def main() -> None:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path(
-            "workspace/crypto-native-avx2-memory.json"
-        ),
+        default=Path("workspace/crypto-native-avx2-memory.json"),
     )
 
     args = parser.parse_args()
 
     if args.worker:
-        if (
-            args.implementation is None
-            or args.chunk_size is None
-        ):
-            parser.error(
-                "--worker requires --implementation "
-                "and --chunk-size"
-            )
+        if args.implementation is None or args.chunk_size is None:
+            parser.error("--worker requires --implementation and --chunk-size")
 
         result = run_worker(
             args.implementation,

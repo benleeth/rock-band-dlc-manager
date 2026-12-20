@@ -66,9 +66,7 @@ def test_keystream_equivalence(
     size,
     counter,
 ):
-    assert native.debug_keystream(
-        KEY, counter, size
-    ) == fallback.debug_keystream(
+    assert native.debug_keystream(KEY, counter, size) == fallback.debug_keystream(
         KEY, counter, size
     )
 
@@ -86,28 +84,20 @@ def test_crypt_equivalence(
 
     encrypted = native.debug_crypt(KEY, counter, data)
 
-    assert encrypted == fallback.debug_crypt(
-        KEY, counter, data
-    )
+    assert encrypted == fallback.debug_crypt(KEY, counter, data)
 
-    assert native.debug_crypt(
-        KEY, counter, encrypted
-    ) == data
+    assert native.debug_crypt(KEY, counter, encrypted) == data
 
 
 @pytest.mark.parametrize("size", [0, 1, 15, 16])
 def test_maximum_counter(native, fallback, size):
     data = b"\xaa" * size
 
-    assert native.debug_keystream(
-        KEY, MAX_COUNTER, size
-    ) == fallback.debug_keystream(
+    assert native.debug_keystream(KEY, MAX_COUNTER, size) == fallback.debug_keystream(
         KEY, MAX_COUNTER, size
     )
 
-    assert native.debug_crypt(
-        KEY, MAX_COUNTER, data
-    ) == fallback.debug_crypt(
+    assert native.debug_crypt(KEY, MAX_COUNTER, data) == fallback.debug_crypt(
         KEY, MAX_COUNTER, data
     )
 
@@ -187,17 +177,11 @@ def test_randomized_equivalence(native, fallback):
         size = rng.randrange(8193)
         data = rng.randbytes(size)
 
-        assert native.debug_keystream(
-            key, counter, size
-        ) == fallback.debug_keystream(
+        assert native.debug_keystream(key, counter, size) == fallback.debug_keystream(
             key, counter, size
         )
 
-        assert native.debug_crypt(
-            key, counter, data
-        ) == fallback.debug_crypt(
-            key, counter, data
-        )
+        assert native.debug_crypt(key, counter, data) == fallback.debug_crypt(key, counter, data)
 
 
 @pytest.mark.parametrize(
@@ -208,9 +192,7 @@ def test_chunk_independence(native, chunk_size):
     data = bytes(range(256)) * 4096
     first_block = 12345
 
-    expected = native.debug_crypt(
-        KEY, first_block, data
-    )
+    expected = native.debug_crypt(KEY, first_block, data)
 
     chunks = []
 
@@ -219,7 +201,7 @@ def test_chunk_independence(native, chunk_size):
             native.debug_crypt(
                 KEY,
                 first_block + offset // 16,
-                data[offset:offset + chunk_size],
+                data[offset : offset + chunk_size],
             )
         )
 
@@ -243,10 +225,7 @@ def test_concurrent_native_execution(
         for _ in range(32)
     ]
 
-    expected = [
-        fallback.debug_crypt(key, counter, data)
-        for key, counter, data in jobs
-    ]
+    expected = [fallback.debug_crypt(key, counter, data) for key, counter, data in jobs]
 
     backend_name = native.name
 
@@ -255,19 +234,13 @@ def test_concurrent_native_execution(
 
         assert native.name == backend_name
 
-        encrypted = native.debug_crypt(
-            key, counter, data
-        )
+        encrypted = native.debug_crypt(key, counter, data)
 
-        assert native.debug_crypt(
-            key, counter, encrypted
-        ) == data
+        assert native.debug_crypt(key, counter, encrypted) == data
 
         return encrypted
 
-    with ThreadPoolExecutor(
-        max_workers=workers
-    ) as executor:
+    with ThreadPoolExecutor(max_workers=workers) as executor:
         results = list(executor.map(process, jobs))
 
     assert results == expected

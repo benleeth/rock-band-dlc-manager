@@ -25,10 +25,7 @@ CHUNK_SIZES = (
     8 * MIB,
 )
 
-EXPECTED_HASH = (
-    "56a3bbaf2b365b4734f99241ff9b550b2"
-    "d4040b9a5b72481e18b6fee4c23b50c"
-)
+EXPECTED_HASH = "56a3bbaf2b365b4734f99241ff9b550b2d4040b9a5b72481e18b6fee4c23b50c"
 
 PAYLOAD = bytes([0xAA]) * PAYLOAD_SIZE
 
@@ -52,9 +49,7 @@ def configure_function(library, name):
 class Benchmark:
     def __init__(self, filename, backend):
         self.backend = backend
-        self.library = ctypes.CDLL(
-            str(BUILD_DIR / filename)
-        )
+        self.library = ctypes.CDLL(str(BUILD_DIR / filename))
 
         get_backend = self.library.rb_crypto_get_backend_name
         get_backend.argtypes = []
@@ -63,9 +58,7 @@ class Benchmark:
         selected = get_backend().decode("ascii")
 
         if selected != backend:
-            raise RuntimeError(
-                f"Expected {backend}, selected {selected}"
-            )
+            raise RuntimeError(f"Expected {backend}, selected {selected}")
 
         self.direct = configure_function(
             self.library,
@@ -82,22 +75,14 @@ class Benchmark:
             PAYLOAD_SIZE,
         )
 
-        self.output_buffer = ctypes.create_string_buffer(
-            PAYLOAD_SIZE
-        )
+        self.output_buffer = ctypes.create_string_buffer(PAYLOAD_SIZE)
 
-        self.input_address = ctypes.addressof(
-            self.input_buffer
-        )
+        self.input_address = ctypes.addressof(self.input_buffer)
 
-        self.output_address = ctypes.addressof(
-            self.output_buffer
-        )
+        self.output_address = ctypes.addressof(self.output_buffer)
 
     def process(self, function, chunk_size):
-        for offset in range(
-            0, PAYLOAD_SIZE, chunk_size
-        ):
+        for offset in range(0, PAYLOAD_SIZE, chunk_size):
             size = min(
                 chunk_size,
                 PAYLOAD_SIZE - offset,
@@ -112,19 +97,13 @@ class Benchmark:
             )
 
             if status != 0:
-                raise RuntimeError(
-                    f"Native crypto failed: {status}"
-                )
+                raise RuntimeError(f"Native crypto failed: {status}")
 
     def verify(self):
-        digest = hashlib.sha256(
-            self.output_buffer
-        ).hexdigest()
+        digest = hashlib.sha256(self.output_buffer).hexdigest()
 
         if digest != EXPECTED_HASH:
-            raise RuntimeError(
-                f"Unexpected output hash: {digest}"
-            )
+            raise RuntimeError(f"Unexpected output hash: {digest}")
 
     def measure(self, function, chunk_size):
         started = time.perf_counter()
@@ -139,11 +118,7 @@ class Benchmark:
 
 
 def coefficient_of_variation(samples):
-    return (
-        statistics.stdev(samples)
-        / statistics.mean(samples)
-        * 100
-    )
+    return statistics.stdev(samples) / statistics.mean(samples) * 100
 
 
 def format_chunk(size):
@@ -190,11 +165,7 @@ def benchmark_backend(filename, backend):
 
         # Alternate execution order to reduce bias.
         for repeat in range(REPEATS):
-            order = (
-                functions
-                if repeat % 2 == 0
-                else functions[::-1]
-            )
+            order = functions if repeat % 2 == 0 else functions[::-1]
 
             for name, function in order:
                 throughput = benchmark.measure(
@@ -209,13 +180,9 @@ def benchmark_backend(filename, backend):
 
         overhead = (direct / dispatch - 1) * 100
 
-        direct_cv = coefficient_of_variation(
-            samples["direct"]
-        )
+        direct_cv = coefficient_of_variation(samples["direct"])
 
-        dispatch_cv = coefficient_of_variation(
-            samples["dispatch"]
-        )
+        dispatch_cv = coefficient_of_variation(samples["dispatch"])
 
         print(
             f"{format_chunk(chunk_size):>8} "
@@ -226,9 +193,7 @@ def benchmark_backend(filename, backend):
             f"{dispatch_cv:>9.2f}%"
         )
 
-        results.append(
-            (chunk_size, direct, dispatch, overhead)
-        )
+        results.append((chunk_size, direct, dispatch, overhead))
 
     return results
 
@@ -250,9 +215,7 @@ def main():
     elif architecture in {"x86_64", "amd64"}:
         accelerated_backend = "avx2"
     else:
-        raise RuntimeError(
-            f"Unsupported architecture: {architecture}"
-        )
+        raise RuntimeError(f"Unsupported architecture: {architecture}")
 
     print(f"Architecture: {architecture}")
     print(f"Accelerated backend: {accelerated_backend}")
@@ -274,9 +237,7 @@ def main():
 
     for backend, results in summaries.items():
         _, direct, dispatch, overhead = next(
-            result
-            for result in results
-            if result[0] == 256 * 1024
+            result for result in results if result[0] == 256 * 1024
         )
 
         print(f"{backend.upper()}:")
@@ -284,18 +245,9 @@ def main():
         print(f"  Dispatch: {dispatch:.2f} MiB/s")
         print(f"  Overhead: {overhead:+.2f}%")
 
-    measurements = (
-        len(configurations)
-        * len(CHUNK_SIZES)
-        * REPEATS
-        * 2
-    )
+    measurements = len(configurations) * len(CHUNK_SIZES) * REPEATS * 2
 
-    warmups = (
-        len(configurations)
-        * len(CHUNK_SIZES)
-        * 2
-    )
+    warmups = len(configurations) * len(CHUNK_SIZES) * 2
 
     elapsed = time.perf_counter() - started
 

@@ -43,13 +43,9 @@ SCRIPT_PATH = Path(__file__).resolve()
 
 def peak_rss_bytes() -> int:
     if resource is None:
-        raise RuntimeError(
-            "RSS measurement requires the resource module."
-        )
+        raise RuntimeError("RSS measurement requires the resource module.")
 
-    usage = resource.getrusage(
-        resource.RUSAGE_SELF
-    )
+    usage = resource.getrusage(resource.RUSAGE_SELF)
 
     if sys.platform == "darwin":
         # macOS reports ru_maxrss in bytes.
@@ -59,9 +55,7 @@ def peak_rss_bytes() -> int:
         # Linux reports ru_maxrss in KiB.
         return int(usage.ru_maxrss) * 1024
 
-    raise RuntimeError(
-        f"Unsupported RSS platform: {sys.platform}"
-    )
+    raise RuntimeError(f"Unsupported RSS platform: {sys.platform}")
 
 
 def select_implementation(name: str):
@@ -69,34 +63,26 @@ def select_implementation(name: str):
         return python_crypt
 
     if name == "arm64":
-        backend = NativeBackend(
-            "libdebug_keystream_arm64_full.dylib"
-        )
+        backend = NativeBackend("libdebug_keystream_arm64_full.dylib")
 
         return backend.separate_crypt
 
     if name in ("separate", "fused"):
-        backend = NativeBackend(
-            "libdebug_crypt_arm64.dylib"
-        )
+        backend = NativeBackend("libdebug_crypt_arm64.dylib")
 
         if name == "separate":
             return backend.separate_crypt
 
         return backend.fused_crypt
 
-    raise ValueError(
-        f"Unknown implementation: {name}"
-    )
+    raise ValueError(f"Unknown implementation: {name}")
 
 
 def run_worker(
     implementation: str,
     chunk_size: int,
 ) -> dict:
-    function = select_implementation(
-        implementation
-    )
+    function = select_implementation(implementation)
 
     initial_peak = peak_rss_bytes()
 
@@ -118,9 +104,7 @@ def run_worker(
             chunk_size,
         )
 
-        timings.append(
-            perf_counter() - start
-        )
+        timings.append(perf_counter() - start)
 
     processing_peak = peak_rss_bytes()
 
@@ -133,21 +117,13 @@ def run_worker(
     )
 
     if actual_hash != EXPECTED_HASH:
-        raise AssertionError(
-            "Payload hash mismatch: "
-            f"{implementation}, "
-            f"chunk={chunk_size}"
-        )
+        raise AssertionError(f"Payload hash mismatch: {implementation}, chunk={chunk_size}")
 
     final_peak = peak_rss_bytes()
 
-    median_elapsed = statistics.median(
-        timings
-    )
+    median_elapsed = statistics.median(timings)
 
-    throughput = (
-        PAYLOAD_SIZE / MIB
-    ) / median_elapsed
+    throughput = (PAYLOAD_SIZE / MIB) / median_elapsed
 
     return {
         "implementation": implementation,
@@ -156,9 +132,7 @@ def run_worker(
         "warmup_peak_rss": warmup_peak,
         "processing_peak_rss": processing_peak,
         "final_peak_rss": final_peak,
-        "additional_peak_rss": (
-            processing_peak - initial_peak
-        ),
+        "additional_peak_rss": (processing_peak - initial_peak),
         "median_elapsed": median_elapsed,
         "minimum_elapsed": min(timings),
         "maximum_elapsed": max(timings),
@@ -199,29 +173,18 @@ def run_subprocess(
         )
 
     try:
-        result = json.loads(
-            completed.stdout
-        )
+        result = json.loads(completed.stdout)
     except json.JSONDecodeError as error:
-        raise RuntimeError(
-            "Invalid benchmark subprocess output:\n"
-            f"{completed.stdout}"
-        ) from error
+        raise RuntimeError(f"Invalid benchmark subprocess output:\n{completed.stdout}") from error
 
     if result["implementation"] != implementation:
-        raise AssertionError(
-            "Implementation mismatch."
-        )
+        raise AssertionError("Implementation mismatch.")
 
     if result["chunk_size"] != chunk_size:
-        raise AssertionError(
-            "Chunk size mismatch."
-        )
+        raise AssertionError("Chunk size mismatch.")
 
     if result["sha256"] != EXPECTED_HASH:
-        raise AssertionError(
-            "Subprocess payload hash mismatch."
-        )
+        raise AssertionError("Subprocess payload hash mismatch.")
 
     return result
 
@@ -235,29 +198,17 @@ def format_chunk(size: int) -> str:
 
 
 def print_configuration(result: dict) -> None:
-    name = IMPLEMENTATION_LABELS[
-        result["implementation"]
-    ]
+    name = IMPLEMENTATION_LABELS[result["implementation"]]
 
-    chunk = format_chunk(
-        result["chunk_size"]
-    )
+    chunk = format_chunk(result["chunk_size"])
 
-    initial = format_mib(
-        result["initial_peak_rss"]
-    )
+    initial = format_mib(result["initial_peak_rss"])
 
-    peak = format_mib(
-        result["processing_peak_rss"]
-    )
+    peak = format_mib(result["processing_peak_rss"])
 
-    additional = format_mib(
-        result["additional_peak_rss"]
-    )
+    additional = format_mib(result["additional_peak_rss"])
 
-    final = format_mib(
-        result["final_peak_rss"]
-    )
+    final = format_mib(result["final_peak_rss"])
 
     throughput = result["throughput"]
 
@@ -279,93 +230,44 @@ def print_comparison(
     print()
     print("PEAK PROCESSING RSS — MiB")
 
-    print(
-        f"{'Chunk':>10}"
-        f"{'Python':>12}"
-        f"{'ARM64':>12}"
-        f"{'Separate':>12}"
-        f"{'Fused':>12}"
-    )
+    print(f"{'Chunk':>10}{'Python':>12}{'ARM64':>12}{'Separate':>12}{'Fused':>12}")
 
     print("-" * 58)
 
     for chunk_size in CHUNK_SIZES:
         values = [
-            format_mib(
-                results[
-                    (name, chunk_size)
-                ]["processing_peak_rss"]
-            )
+            format_mib(results[(name, chunk_size)]["processing_peak_rss"])
             for name in IMPLEMENTATIONS
         ]
 
-        print(
-            f"{format_chunk(chunk_size):>10}"
-            + "".join(
-                f"{value:>12}"
-                for value in values
-            )
-        )
+        print(f"{format_chunk(chunk_size):>10}" + "".join(f"{value:>12}" for value in values))
 
     print()
     print("ADDITIONAL PEAK RSS — MiB")
 
-    print(
-        f"{'Chunk':>10}"
-        f"{'Python':>12}"
-        f"{'ARM64':>12}"
-        f"{'Separate':>12}"
-        f"{'Fused':>12}"
-    )
+    print(f"{'Chunk':>10}{'Python':>12}{'ARM64':>12}{'Separate':>12}{'Fused':>12}")
 
     print("-" * 58)
 
     for chunk_size in CHUNK_SIZES:
         values = [
-            format_mib(
-                results[
-                    (name, chunk_size)
-                ]["additional_peak_rss"]
-            )
+            format_mib(results[(name, chunk_size)]["additional_peak_rss"])
             for name in IMPLEMENTATIONS
         ]
 
-        print(
-            f"{format_chunk(chunk_size):>10}"
-            + "".join(
-                f"{value:>12}"
-                for value in values
-            )
-        )
+        print(f"{format_chunk(chunk_size):>10}" + "".join(f"{value:>12}" for value in values))
 
     print()
     print("THROUGHPUT — MiB/s")
 
-    print(
-        f"{'Chunk':>10}"
-        f"{'Python':>12}"
-        f"{'ARM64':>12}"
-        f"{'Separate':>12}"
-        f"{'Fused':>12}"
-    )
+    print(f"{'Chunk':>10}{'Python':>12}{'ARM64':>12}{'Separate':>12}{'Fused':>12}")
 
     print("-" * 58)
 
     for chunk_size in CHUNK_SIZES:
-        values = [
-            results[
-                (name, chunk_size)
-            ]["throughput"]
-            for name in IMPLEMENTATIONS
-        ]
+        values = [results[(name, chunk_size)]["throughput"] for name in IMPLEMENTATIONS]
 
-        print(
-            f"{format_chunk(chunk_size):>10}"
-            + "".join(
-                f"{value:>12.2f}"
-                for value in values
-            )
-        )
+        print(f"{format_chunk(chunk_size):>10}" + "".join(f"{value:>12.2f}" for value in values))
 
 
 def print_memory_savings(
@@ -374,32 +276,18 @@ def print_memory_savings(
     print()
     print("XOR FUSION MEMORY COMPARISON")
 
-    print(
-        f"{'Chunk':>10}"
-        f"{'Separate':>12}"
-        f"{'Fused':>12}"
-        f"{'Saved MiB':>12}"
-        f"{'Reduction':>12}"
-    )
+    print(f"{'Chunk':>10}{'Separate':>12}{'Fused':>12}{'Saved MiB':>12}{'Reduction':>12}")
 
     print("-" * 58)
 
     for chunk_size in CHUNK_SIZES:
-        separate = results[
-            ("separate", chunk_size)
-        ]["processing_peak_rss"]
+        separate = results[("separate", chunk_size)]["processing_peak_rss"]
 
-        fused = results[
-            ("fused", chunk_size)
-        ]["processing_peak_rss"]
+        fused = results[("fused", chunk_size)]["processing_peak_rss"]
 
         saved = separate - fused
 
-        reduction = (
-            saved / separate * 100
-            if separate
-            else 0.0
-        )
+        reduction = saved / separate * 100 if separate else 0.0
 
         print(
             f"{format_chunk(chunk_size):>10}"
@@ -413,56 +301,28 @@ def print_memory_savings(
 def print_summary(
     results: dict,
 ) -> None:
-    python = results[
-        ("python", DEFAULT_CHUNK_SIZE)
-    ]
+    python = results[("python", DEFAULT_CHUNK_SIZE)]
 
-    original = results[
-        ("arm64", DEFAULT_CHUNK_SIZE)
-    ]
+    original = results[("arm64", DEFAULT_CHUNK_SIZE)]
 
-    separate = results[
-        ("separate", DEFAULT_CHUNK_SIZE)
-    ]
+    separate = results[("separate", DEFAULT_CHUNK_SIZE)]
 
-    fused = results[
-        ("fused", DEFAULT_CHUNK_SIZE)
-    ]
+    fused = results[("fused", DEFAULT_CHUNK_SIZE)]
 
-    peak_saved = (
-        separate["processing_peak_rss"]
-        - fused["processing_peak_rss"]
-    )
+    peak_saved = separate["processing_peak_rss"] - fused["processing_peak_rss"]
 
-    additional_saved = (
-        separate["additional_peak_rss"]
-        - fused["additional_peak_rss"]
-    )
+    additional_saved = separate["additional_peak_rss"] - fused["additional_peak_rss"]
 
-    throughput_gain = (
-        fused["throughput"]
-        / separate["throughput"]
-        - 1
-    ) * 100
+    throughput_gain = (fused["throughput"] / separate["throughput"] - 1) * 100
 
     fastest = max(
-        (
-            result
-            for result in results.values()
-            if result["implementation"] == "fused"
-        ),
+        (result for result in results.values() if result["implementation"] == "fused"),
         key=lambda result: result["throughput"],
     )
 
     lowest_memory = min(
-        (
-            result
-            for result in results.values()
-            if result["implementation"] == "fused"
-        ),
-        key=lambda result: (
-            result["processing_peak_rss"]
-        ),
+        (result for result in results.values() if result["implementation"] == "fused"),
+        key=lambda result: result["processing_peak_rss"],
     )
 
     print()
@@ -477,73 +337,35 @@ def print_summary(
         print()
         print(name)
 
-        print(
-            "  Peak RSS: "
-            f"{format_mib(result['processing_peak_rss'])}"
-            " MiB"
-        )
+        print(f"  Peak RSS: {format_mib(result['processing_peak_rss'])} MiB")
 
-        print(
-            "  Additional peak RSS: "
-            f"{format_mib(result['additional_peak_rss'])}"
-            " MiB"
-        )
+        print(f"  Additional peak RSS: {format_mib(result['additional_peak_rss'])} MiB")
 
-        print(
-            "  Throughput: "
-            f"{result['throughput']:.2f} MiB/s"
-        )
+        print(f"  Throughput: {result['throughput']:.2f} MiB/s")
 
     print()
-    print(
-        "Fused peak RSS savings: "
-        f"{peak_saved / MIB:+.2f} MiB"
-    )
+    print(f"Fused peak RSS savings: {peak_saved / MIB:+.2f} MiB")
 
-    print(
-        "Fused additional peak RSS savings: "
-        f"{additional_saved / MIB:+.2f} MiB"
-    )
+    print(f"Fused additional peak RSS savings: {additional_saved / MIB:+.2f} MiB")
 
-    print(
-        "Fused throughput improvement: "
-        f"{throughput_gain:+.2f}%"
-    )
+    print(f"Fused throughput improvement: {throughput_gain:+.2f}%")
 
-    print(
-        "Fused speedup over Python: "
-        f"{fused['throughput'] / python['throughput']:.2f}x"
-    )
+    print(f"Fused speedup over Python: {fused['throughput'] / python['throughput']:.2f}x")
 
-    print(
-        "Fastest fused chunk: "
-        f"{format_chunk(fastest['chunk_size'])}"
-    )
+    print(f"Fastest fused chunk: {format_chunk(fastest['chunk_size'])}")
 
-    print(
-        "Fastest fused throughput: "
-        f"{fastest['throughput']:.2f} MiB/s"
-    )
+    print(f"Fastest fused throughput: {fastest['throughput']:.2f} MiB/s")
 
-    print(
-        "Lowest fused peak RSS chunk: "
-        f"{format_chunk(lowest_memory['chunk_size'])}"
-    )
+    print(f"Lowest fused peak RSS chunk: {format_chunk(lowest_memory['chunk_size'])}")
 
-    print(
-        "Lowest fused peak RSS: "
-        f"{format_mib(lowest_memory['processing_peak_rss'])}"
-        " MiB"
-    )
+    print(f"Lowest fused peak RSS: {format_mib(lowest_memory['processing_peak_rss'])} MiB")
 
 
 def run_benchmark(
     output_path: Path | None,
 ) -> None:
     if resource is None:
-        raise RuntimeError(
-            "This benchmark requires the resource module."
-        )
+        raise RuntimeError("This benchmark requires the resource module.")
 
     print("ROCK BAND DLC NATIVE MEMORY BENCHMARK")
     print(f"Platform: {sys.platform}")
@@ -553,13 +375,9 @@ def run_benchmark(
     print("Timing method: median")
     print("Memory method: isolated process peak RSS")
 
-    configuration_count = (
-        len(IMPLEMENTATIONS) * len(CHUNK_SIZES)
-    )
+    configuration_count = len(IMPLEMENTATIONS) * len(CHUNK_SIZES)
 
-    print(
-        f"Configurations: {configuration_count}"
-    )
+    print(f"Configurations: {configuration_count}")
 
     print()
     print("INDIVIDUAL CONFIGURATIONS")
@@ -584,10 +402,7 @@ def run_benchmark(
         # Rotate backend order between chunk sizes.
         offset = index % len(IMPLEMENTATIONS)
 
-        order = (
-            IMPLEMENTATIONS[offset:]
-            + IMPLEMENTATIONS[:offset]
-        )
+        order = IMPLEMENTATIONS[offset:] + IMPLEMENTATIONS[:offset]
 
         for implementation in order:
             result = run_subprocess(
@@ -595,9 +410,7 @@ def run_benchmark(
                 chunk_size,
             )
 
-            results[
-                (implementation, chunk_size)
-            ] = result
+            results[(implementation, chunk_size)] = result
 
             print_configuration(result)
 
@@ -609,13 +422,9 @@ def run_benchmark(
 
     print()
     print("OVERALL RESULTS")
-    print(
-        f"Configurations completed: {len(results)}"
-    )
+    print(f"Configurations completed: {len(results)}")
 
-    print(
-        f"Payload hashes verified: {len(results)}"
-    )
+    print(f"Payload hashes verified: {len(results)}")
 
     print(f"SHA-256: {EXPECTED_HASH}")
     print("All payload hashes match.")
@@ -642,19 +451,14 @@ def run_benchmark(
             encoding="utf-8",
         )
 
-        print(
-            f"JSON report: {output_path}"
-        )
+        print(f"JSON report: {output_path}")
 
     print("NATIVE MEMORY BENCHMARK COMPLETE")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description=(
-            "Benchmark native cryptographic "
-            "throughput and peak RSS."
-        )
+        description=("Benchmark native cryptographic throughput and peak RSS.")
     )
 
     parser.add_argument(
@@ -685,14 +489,8 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.worker:
-        if (
-            args.implementation is None
-            or args.chunk_size is None
-        ):
-            parser.error(
-                "Worker mode requires an "
-                "implementation and chunk size."
-            )
+        if args.implementation is None or args.chunk_size is None:
+            parser.error("Worker mode requires an implementation and chunk size.")
 
         result = run_worker(
             args.implementation,

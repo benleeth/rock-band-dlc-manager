@@ -1,11 +1,15 @@
+from concurrent.futures import CancelledError
 from pathlib import Path, PurePosixPath
+from threading import Event
 
+from rbmanager.models.execution_mode import ExecutionMode
 from rbmanager.models.extraction_result import ExtractionResult
 from rbmanager.services.extraction_verifier import ExtractionVerifier
 from rbmanager.services.package_inspector import PackageInspector
 from rbmanager.services.package_payload_reader import PackagePayloadReader
 from rbmanager.services.package_validator import PackageValidator
 from rbmanager.services.source_identity import SourceIdentityService
+from rbmanager.services.worker_allocator import WorkerAllocator
 from rbmanager.services.workspace_manager import WorkspaceManager
 
 
@@ -49,13 +53,40 @@ class PackageExtractor:
 
         return destination
 
-    def extract(self, source: Path) -> ExtractionResult:
+    @staticmethod
+    def _check_cancelled(cancel_event: Event | None) -> None:
+        if cancel_event is not None and cancel_event.is_set():
+            raise CancelledError("Operation cancelled.")
+
+    def extract(
+        self,
+        source: Path,
+        *,
+        mode: ExecutionMode = ExecutionMode.AUTO,
+        chunk_size: int = PackagePayloadReader.DEFAULT_CHUNK_SIZE,
+        memory_budget: int = WorkerAllocator.DEFAULT_MEMORY_BUDGET,
+        cancel_event: Event | None = None,
+    ) -> ExtractionResult:
+        """Extract a validated package using bounded, ordered decryption.
+
+        Cancellation is cooperative. Any cancellation or failure before
+        successful completion triggers cleanup of the operation's workspace.
+        """
+        if not isinstance(mode, ExecutionMode):
+            raise ValueError("Invalid execution mode.")
+        if type(chunk_size) is not int or not 0 < chunk_size <= self.payload_reader.MAX_READ_SIZE:
+            raise ValueError("Invalid payload chunk size.")
+        if type(memory_budget) is not int or memory_budget < 1:
+            raise ValueError("Memory budget must be a positive integer.")
+
+        self._check_cancelled(cancel_event)
         source = source.resolve(strict=True)
 
         with source.open("rb") as stream:
             identity = self.identity_service.capture(stream)
 
             inspection = self.inspector.inspect(stream)
+            self._check_cancelled(cancel_event)
 
             if not inspection.is_valid:
                 details = "; ".join(
@@ -70,6 +101,7 @@ class PackageExtractor:
             self.identity_service.verify(stream, identity)
             self.identity_service.verify_path(source, identity)
 
+            self._check_cancelled(cancel_event)
             workspace = self.workspace_manager.create()
 
             files_written = 0
@@ -81,6 +113,7 @@ class PackageExtractor:
                 destination.mkdir(exist_ok=False)
 
                 for item in inspection.items:
+                    self._check_cancelled(cancel_event)
                     target = self._destination_path(
                         destination,
                         item.name,
@@ -112,23 +145,32 @@ class PackageExtractor:
                     file_bytes = 0
 
                     with target.open("xb") as output:
-                        for chunk in self.payload_reader.iter_chunks(
+                        with self.payload_reader.parallel_chunks(
                             stream,
                             inspection.header,
                             item,
-                        ):
-                            written = output.write(chunk)
+                            mode=mode,
+                            chunk_size=chunk_size,
+                            memory_budget=memory_budget,
+                            cancel_event=cancel_event,
+                        ) as chunks:
+                            for chunk in chunks:
+                                self._check_cancelled(cancel_event)
+                                written = output.write(chunk)
 
-                            if written != len(chunk):
-                                raise ExtractionError(f"Incomplete write: {item.name}")
+                                if written != len(chunk):
+                                    raise ExtractionError(f"Incomplete write: {item.name}")
 
-                            file_bytes += written
+                                file_bytes += written
+                                del chunk
 
                     if file_bytes != item.data_size:
                         raise ExtractionError(f"Extracted size mismatch: {item.name}")
 
                     files_written += 1
                     bytes_written += file_bytes
+
+                self._check_cancelled(cancel_event)
 
                 # Independently verify the extracted filesystem.
                 verification = self.verifier.validate(
@@ -143,6 +185,8 @@ class PackageExtractor:
 
                     raise ExtractionError(f"Extraction verification failed: {details}")
 
+                self._check_cancelled(cancel_event)
+
                 # Confirm the source remained unchanged.
                 self.identity_service.verify(
                     stream,
@@ -153,6 +197,8 @@ class PackageExtractor:
                     source,
                     identity,
                 )
+
+                self._check_cancelled(cancel_event)
 
                 return ExtractionResult(
                     source=source,

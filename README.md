@@ -12,7 +12,11 @@ The core DTA parsing, selective song curation, asset filtering, and native PS3 p
 
 Rebuilt packages have been successfully installed on physical PlayStation 3 hardware, demonstrating the viability of the underlying package processing workflow.
 
-The validated extraction pipeline is implemented. The native C cryptographic backends and runtime dispatch have been implemented and validated on Apple Silicon. Development is now moving toward CPython extension integration, followed by real-package performance testing, adaptive multicore processing, and completion of the curation and repackaging workflow before desktop interface development begins.
+The validated extraction pipeline and native cryptographic acceleration are implemented. The optional CPython extension selects ARM64 hardware SHA-1, x86-64 AVX2, or portable scalar C at runtime, with an automatic Python fallback when the extension is unavailable. Bounded multicore extraction is enabled by default in Auto mode.
+
+The full 23-package compatibility regression has passed on Apple Silicon (22 accepted song packages and one expected license-package rejection). The accepted inventory contains 2,101 songs and 58.38 GiB of verified payloads, extracted at an aggregate **1,497.63 MiB/s** with 48.66 MiB peak extraction RSS. The latest Python regression baseline is **1,457 passing tests and 169 passing subtests**.
+
+Development is now focused on completing the validated curation and repackaging workflow before desktop interface development begins.
 
 ## Motivation
 
@@ -89,23 +93,24 @@ These validators are integrated into the extraction workflow. Equivalent pre-rep
 
 #### Native Cryptographic Acceleration (C layer)
 
-- Portable scalar C and ARM64 hardware SHA-1 backends.
-- x86-64 AVX2 backend promoted from a validated experimental implementation; production runtime testing remains pending.
+- Portable scalar C, ARM64 hardware SHA-1, and x86-64 AVX2 backends.
 - Fused keystream generation and XOR.
 - Runtime CPU and operating-system feature detection.
 - Thread-safe, one-time backend selection with scalar fallback.
 - Public C API for keystream generation, encryption/decryption, and backend identification.
-- Correctness, concurrency, sanitizer, and dispatch performance validation on Apple Silicon.
-
-The C layer is not yet connected to the Python application.
+- Production correctness, concurrency, sanitizer, and dispatch performance testing on macOS (Apple Silicon and Intel).
+- Optional CPython extension using the stable ABI, with automatic Python fallback.
+- Adaptive Low, Auto, and Max worker allocation.
+- Bounded ordered parallel decryption, with sequential file reads and writes.
+- Cooperative cancellation and worker shutdown before operation workspace cleanup.
+- Real-package performance and full-inventory compatibility regression on Apple Silicon.
 
 ### Planned
 
 - Complete native curation and repackaging service integration.
-- CPython extension integration with automatic Python fallback.
-- Production AVX2 runtime validation and Linux/Windows native compatibility testing.
+- Comprehensive Linux and Windows native compatibility and distribution testing.
 - Prebuilt native wheels and compiler-free installation for supported platforms.
-- Adaptive multicore processing, progress reporting, and cancellation.
+- Desktop processing progress reporting and cancellation controls.
 - Pre-repackaging content validation.
 - Native desktop graphical interface.
 - Searchable and sortable song catalog.
@@ -161,7 +166,7 @@ Package validation has been evaluated against a local collection of 23 PS3 packa
 | Rock Band VR exclusives conversion | 1/1 |
 | Standalone Rock Band 1 export license | Unsupported |
 
-All 23 packages passed initial binary header validation. Full inspection and extraction accepted 22 song collections containing 2,101 songs and 19,940 package entries. The accepted packages produced 15,672 files and 4,268 directories, totaling approximately 58.38 GiB of extracted data. Every extracted file matched the SHA-256 hash of its decrypted source payload.
+All 23 packages passed initial binary header validation. Full inspection and extraction accepted 22 song collections containing 2,101 songs and 19,940 package entries. The accepted packages produced 15,672 files and 4,268 directories, totaling approximately 58.38 GiB of extracted data. The full-inventory Auto-mode native extraction benchmark reproduced these inventory counts and verified all 15,672 file payloads against the SHA-256 hashes of sequentially decrypted source data.
 
 The standalone export license package was intentionally rejected because license and entitlement management falls outside the scope of this application.
 
@@ -177,14 +182,116 @@ This spreadsheet is not maintained by or integrated into Rock Band DLC Manager. 
 
 ### Validated package extraction
 
-Sequential extraction uses bounded 256 KiB chunks, optimized Python SHA-1 keystream generation, and native XOR operations provided by PyCryptodomex.
+The following measurements were recorded on an Apple Silicon M5 with the ARM64 native backend, ten available logical CPUs, 256 KiB streaming chunks, and a 32 MiB payload budget.
 
-| Test package | Original extraction | Optimized extraction | Optimized throughput |
+#### Full-inventory benchmark (Auto mode)
+
+| Metric | Result |
+|---|---:|
+| Packages examined | 23 |
+| Accepted packages | 22 |
+| Expected license-package rejections | 1 |
+| Unexpected failures | 0 |
+| Songs validated | 2,101 |
+| Package entries in accepted inventory | 19,940 |
+| Files independently hash-verified | 15,672 |
+| Verified payloads | 62,687,020,738 bytes (58.38 GiB) |
+| Aggregate extraction time | 39.918 s |
+| Independent SHA-256 verification time | 172.477 s |
+| Total benchmark elapsed time | 216.047 s |
+| Aggregate extraction throughput | **1,497.63 MiB/s** |
+| Peak extraction process RSS | **48.66 MiB** |
+| Hash, source identity, or workspace cleanup failures | 0 |
+
+The original full-inventory Python extraction baseline was 49.19 MiB/s. Native Auto-mode extraction is approximately **30.45 times faster** on this inventory, or **5.99 times** the original 250 MiB/s performance target. Every accepted package exceeded the target (1,145.99–1,774.25 MiB/s).
+
+#### Single-package execution mode comparison
+
+The 111-song Rock Band 1 DLC package (`RB1DLCPACK01OF10.pkg`, 3.52 GiB) was extracted three times per execution mode. Values below are aggregate throughput, mean extraction time, and maximum extraction RSS across the respective measurements.
+
+| Mode | Worker ceiling | Mean extraction time | Aggregate throughput | Peak extraction RSS |
+|---|---:|---:|---:|---:|
+| Original Python (historical, one run) | 1 | 73.260 s | 49.24 MiB/s | 43.67 MiB |
+| Serial native control | 1 | 8.645 s | 417.31 MiB/s | 36.12 MiB |
+| Low | 2 | 4.677 s | 771.43 MiB/s | 36.53 MiB |
+| Auto | 7 | 2.359 s | 1,529.27 MiB/s | 48.52 MiB |
+| Max | 9 | 2.065 s | 1,747.19 MiB/s | 48.89 MiB |
+
+Max mode achieves approximately **35.48 times** the original single-package extraction throughput. Auto achieves approximately 87.5% of Max throughput with a smaller worker allocation. The fastest individual Max-mode measurement extracted the package in 1.960 seconds (1,840.68 MiB/s).
+
+The Rock Band Blitz export also passed all four execution modes:
+
+| Mode | Extraction throughput |
+|---|---:|
+| Serial | 407.82 MiB/s |
+| Low | 806.34 MiB/s |
+| Auto | 1,370.24 MiB/s |
+| Max | 1,481.83 MiB/s |
+
+These figures represent end-to-end extraction, including package inspection, filesystem writes, extracted tree validation, and source identity checks. Independent per-file SHA-256 comparison, cleanup, and benchmark process startup are measured separately or excluded from the extraction timer. Each measurement uses a fresh process; OS caches are not flushed and writes are buffered. These measurements do not establish sustained physical SSD write speed. Hash comparisons against sequential source decryption are an independent check of extraction ordering and payload integrity, not an independent implementation of the cryptographic algorithm.
+
+### Adaptive multicore extraction
+
+The application supports three execution modes. Let `N` be the available logical CPU count. Worker ceilings are further limited by the number of chunks in a file and the payload budget.
+
+| Mode | CPU allocation policy | Worker ceiling on a 10-CPU M5 |
+|---|---|---:|
+| Low | Quarter of available CPUs, rounded down | 2 |
+| Auto (default) | Half when fewer than six CPUs are available, otherwise three quarters (rounded down) | 7 |
+| Max | All but one available CPU | 9 |
+
+All nonempty workloads receive at least one worker when the budget permits. Retail AES packages and the Python debug backend use one worker. Empty files require no crypto workers. Max mode does not guarantee exclusive CPU access or maximum throughput on every system.
+
+The default chunk size is 256 KiB, with an estimated queued payload budget capped at 32 MiB. The bounded executor permits at most two pending tasks per worker and returns decrypted chunks in input order. The allocator accounts for encryption-block alignment overhead. This budget describes queued input/output payloads, not total process RSS or a hard limit on all allocations.
+
+Only the consuming thread reads the package stream and writes files. Native cryptographic calls release the GIL; worker threads operate on independent byte buffers and absolute counter positions. A one-worker allocation runs directly on the consuming thread without a thread pool. The worker pool is scoped to a file. Cooperative cancellation stops further work at checkpoints and joins running workers before extraction cleanup; it does not forcibly interrupt active calls.
+
+The default extraction API remains backward compatible:
+
+```python
+from pathlib import Path
+
+from rbmanager.models.execution_mode import ExecutionMode
+from rbmanager.services.package_extractor import PackageExtractor
+from rbmanager.services.workspace_manager import WorkspaceManager
+
+extractor = PackageExtractor(WorkspaceManager(Path("workspace")))
+result = extractor.extract(Path("example.pkg"), mode=ExecutionMode.AUTO)
+try:
+    # Process result.destination before cleaning up.
+    print(result.song_count)
+finally:
+    extractor.workspace_manager.cleanup(result.workspace)
+```
+
+Advanced callers can also specify `chunk_size`, `memory_budget`, and a `threading.Event` as `cancel_event`. Desktop controls for these settings remain planned.
+
+### Reproducing the extraction benchmarks
+
+Install the project with the optional native extension (see Development Setup), then run the comparison script against local PKG files:
+
+```bash
+python -u scripts/benchmark_parallel_extraction.py \
+    "/path/to/package.pkg" --repeats 3
+```
+
+The script compares Serial (one-worker native control), Low, Auto, and Max. Use `--modes auto` to run only Auto, and `--chunk-kib` and `--memory-mib` to change the workload configuration. The script requires native acceleration unless `--allow-python` is explicitly provided.
+
+To reproduce the original 23-package inventory regression:
+
+```bash
+python -u scripts/benchmark_parallel_extraction.py \
+    "/path/to/package-directory" --full-inventory --modes auto
+```
+
+The full-inventory option requires the established 23-package collection and verifies the known acceptance and inventory totals. Other package directories can be benchmarked without `--full-inventory`. Each run independently checks payload hashes and cleans up its temporary extraction workspace. Package contents are not included with the repository.
+
+The earlier sequential Python extraction benchmarks remain useful as historical baselines:
+
+| Test package | Original extraction | Optimized Python extraction | Optimized throughput |
 |---|---:|---:|---:|
 | Rock Band Blitz export | 1.445 s | 1.010 s | 71.99 MiB/s |
 | Rock Band 1 DLC (111 songs) | 73.260 s | 51.843 s | 69.59 MiB/s |
-
-All extracted file hashes matched in both optimized runs. The original full-inventory benchmark extracted 58.38 GiB at 49.19 MiB/s. The optimized full-inventory run remains pending. Hash comparisons use the same decryption engine and are not independent proof of cryptographic correctness.
 
 ### Experimental native cryptography
 
@@ -219,18 +326,22 @@ The production C layer resides in `native/`. It selects an available accelerated
 
 The public API supports keystream generation, fused cryptographic processing, exact in-place operation, and backend identification. Argument and counter overflow validation are performed before processing.
 
-Steady-state dispatch benchmarks on Apple Silicon used a 32 MiB synthetic payload, nine alternating measurement rounds, and seven chunk sizes from 64 KiB to 8 MiB.
+Steady-state dispatch benchmarks on Apple Silicon and a 2017 Intel MacBook Pro used a 32 MiB synthetic payload, nine alternating measurement rounds, and seven chunk sizes from 64 KiB to 8 MiB.
 
-| Backend | Direct (256 KiB) | Dispatched (256 KiB) | Measured overhead |
+| Machine / backend | Direct (256 KiB) | Dispatched (256 KiB) | Measured overhead |
 |---|---:|---:|---:|
-| Scalar | 109.46 MiB/s | 109.37 MiB/s | +0.08% |
-| ARM64 | 473.04 MiB/s | 473.11 MiB/s | -0.02% |
+| Apple Silicon / scalar | 109.46 MiB/s | 109.37 MiB/s | +0.08% |
+| Apple Silicon / ARM64 | 473.04 MiB/s | 473.11 MiB/s | -0.02% |
+| Intel / scalar | 52.06 MiB/s | 52.21 MiB/s | -0.28% |
+| Intel / AVX2 | 518.32 MiB/s | 529.06 MiB/s | -2.03% |
 
-All 280 output hashes matched across 252 timed measurements and 28 warmups. Maximum measured positive overhead across all chunk sizes was 0.21%. Negative overhead reflects measurement variability, not an algorithmic speedup.
+On each machine, all 280 output hashes matched across 252 timed measurements and 28 warmups. Negative measured overhead reflects measurement variability, not an algorithmic speedup.
 
 The dispatched ARM64 backend is approximately 6.48 times faster than the historical optimized Python synthetic benchmark (73.02 MiB/s). It exceeds the 250 MiB/s reference target and approaches the 500 MiB/s stretch target. The default chunk size remains 256 KiB.
 
-These are single-threaded synthetic cryptographic results, not package extraction throughput. The Python application continues to use its optimized Python backend until CPython integration is complete. Production AVX2 runtime testing, Linux/Windows validation, native wheels, adaptive multicore extraction, and native real-package regression testing remain pending.
+These are single-threaded synthetic cryptographic results, not package extraction throughput. Production runtime dispatch was validated on both macOS architectures. Subsequent sustained threaded synthetic tests on the M5 reached 2,753.88 MiB/s with nine workers and 256 KiB chunks, with all tested output hashes matching.
+
+The Python application now uses the optional native CPython extension by default. If the extension cannot be imported, it automatically falls back to the optimized Python backend. Full end-to-end native package validation on Linux and Windows, production wheel distribution, and SHA-NI investigation remain outstanding.
 
 ## Security Architecture
 
@@ -257,7 +368,7 @@ Package Item Inspection
 DLC Content Validation
       |
       v
-Isolated Package Extraction
+Isolated Bounded Package Extraction
       |
       v
 Extracted Content Validation
@@ -328,7 +439,7 @@ Extraction and curation are designed to prevent package contents from modifying 
 
 The application incorporates path validation, symbolic link checks, exclusive file creation, and non-destructive asset processing.
 
-Validated extraction uses private operation workspaces, source identity checks, exclusive file creation, symbolic link and junction checks, and automatic cleanup on failure. The extracted file tree is checked against inspected paths and sizes. These protections do not eliminate all filesystem race conditions or establish cryptographic authenticity.
+Validated extraction uses private operation workspaces, source identity checks, exclusive file creation, symbolic link and junction checks, and automatic cleanup on failure. Worker threads never own the source file stream or output paths. The executor shuts down before the extractor removes a failed operation's workspace. The extracted file tree is checked against inspected paths and sizes. These protections do not eliminate all filesystem race conditions or establish cryptographic authenticity.
 
 ### Security Limitations
 
@@ -349,7 +460,8 @@ Users should only process packages obtained from trusted sources. The applicatio
 | SQLite | Planned local data persistence |
 | PyKG | Native PS3 package extraction and generation |
 | PyCryptodome (`pycryptodomex`) | Cryptographic package processing |
-| C11 | Native cryptographic backends and runtime dispatch |
+| C11 / CPython stable ABI | Optional native cryptographic extension and runtime dispatch |
+| concurrent.futures | Bounded ordered multicore processing |
 | Clang / sanitizers | Native development and regression testing |
 | Pytest | Automated testing |
 | pytest-cov | Test coverage reporting |
@@ -382,14 +494,19 @@ rock-band-dlc-manager/
 │       │   ├── dta_document.py
 │       │   ├── package.py
 │       │   ├── curation_plan.py
+│       │   ├── execution_mode.py
 │       │   ├── validation_issue.py
 │       │   └── validation_result.py
 │       ├── parsers/
 │       │   └── dta.py
 │       ├── services/
+│       │   ├── bounded_executor.py
 │       │   ├── curator.py
 │       │   ├── dta_writer.py
+│       │   ├── package_extractor.py
+│       │   ├── package_payload_reader.py
 │       │   ├── package_validator.py
+│       │   ├── worker_allocator.py
 │       │   ├── package_structure_validator.py
 │       │   └── pkglens.py
 │       ├── vendor/
@@ -408,7 +525,8 @@ rock-band-dlc-manager/
 │   │   ├── cpu_features.c
 │   │   ├── backend_selector.c
 │   │   ├── dispatch.c
-│   │   └── crypto.c
+│   │   ├── crypto.c
+│   │   └── python_module.c
 │   └── tests/
 ├── experiments/
 │   └── native/
@@ -422,6 +540,7 @@ rock-band-dlc-manager/
 │   ├── test_package_validator.py
 │   └── test_package_structure_validator.py
 ├── pyproject.toml
+├── setup.py
 ├── README.md
 └── LICENSE
 ```
@@ -434,7 +553,7 @@ The tree is selective and omits some implemented modules and test files.
 - **Parsers:** DTA parsing, encoding detection, and metadata extraction.
 - **Services:** Package management, song curation, metadata generation, and security validation.
 - **Native:** C cryptographic backends, CPU feature detection, runtime dispatch, and native regression tests.
-- **Crypto:** Reserved Python integration layer for the native extension and fallback.
+- **Crypto:** Python backend selection and adapters for the optional native extension and portable fallback.
 - **Vendor:** Isolated third-party package processing functionality.
 - **UI:** Desktop interface and user interactions.
 - **Tests:** Automated regression tests for parsing, metadata preservation, package operations, and security policies.
@@ -447,6 +566,7 @@ Core application logic operates independently of the graphical interface, improv
 
 - Python 3.12 or newer
 - Git
+- A supported C compiler and Python development headers for building the optional native extension
 - [PkgLens](https://github.com/primetime43/PkgLens), only when using the legacy package service during the native engine migration
 
 The native PyKG engine is included in the repository. A separate PyKG installation is not required.
@@ -479,6 +599,20 @@ Install the project and development dependencies:
 python -m pip install --upgrade pip
 pip install -e ".[dev]"
 ```
+
+The build attempts to compile the optional native extension. A native build is not required to use the Python fallback. On macOS and Linux, set `RB_DISABLE_NATIVE=1` before a clean installation to intentionally omit the extension. An existing built extension must also be absent to exercise the fallback. To build the extension in place for native development:
+
+```bash
+python setup.py build_ext --inplace
+```
+
+Check the selected backend:
+
+```bash
+python -c "from rbmanager.crypto import get_backend; b = get_backend(); print(b.name, b.is_native)"
+```
+
+Expected backend names are `arm64`, `avx2`, `scalar`, and `python`. Selection depends on CPU and operating-system capabilities and whether the optional extension can be loaded. Compiler-free native wheels and broader platform distribution remain planned.
 
 ### Running the Application
 
@@ -519,8 +653,11 @@ The test suite covers:
 - Package signatures, SFO, content ID, DTA, and asset references.
 - Integrated inspection, source identity, workspace lifecycle, and extraction verification.
 - Cryptographic known-answer vectors, counter boundaries, chunk independence, and retail AES regression tests.
+- Native extension and Python fallback equivalence.
+- Adaptive worker allocation and bounded executor ordering, backpressure, exceptions, and cancellation.
+- Parallel payload and extraction equivalence, source mutation detection, and worker/workspace cleanup.
 
-The latest established Python regression baseline is 947 passing tests. Native experimental and production C tests are separate from the Python suite.
+The latest established Python regression baseline on Apple Silicon is **1,457 passing tests and 169 passing subtests in 2.30 seconds**. Ruff lint and format checks passed. Native experimental and production C tests are separate from the Python suite. The full real-package inventory regression is also separate and uses local user-supplied packages.
 
 Security tests use synthetic package headers and simulated package entries to evaluate malformed or prohibited input without requiring actual malicious software.
 
@@ -556,6 +693,14 @@ Run the extraction security tests:
 pytest tests/test_pykg_security.py -v
 ```
 
+Run the multicore extraction regression tests:
+
+```bash
+pytest tests/test_worker_allocator.py tests/test_bounded_executor.py \
+    tests/test_parallel_payload_reader.py tests/test_package_extractor.py \
+    tests/test_package_extractor_parallel.py -q
+```
+
 ### Native regression testing
 
 Production scalar and ARM64 backends have passed the following tests through the public C API on Apple Silicon:
@@ -574,6 +719,8 @@ Production scalar and ARM64 backends have passed the following tests through the
 
 No sanitizer violations or data races were reported in these workloads. Correctness tests use CommonCrypto SHA-1 as an independent reference. Concurrency tests check simultaneous initialization, stable backend selection, keystream/XOR consistency, and round-trip and in-place processing. Passing these tests does not establish universal memory safety or thread safety.
 
+The production AVX2 backend was also tested on a 2017 Intel MacBook Pro (Core i7-7820HQ), including CPU feature detection, backend selection, public API, 55,957 cryptographic correctness checks, and 64,000 concurrent cryptographic calls. Scalar controls passed the same correctness and concurrency regressions on that machine. These tests establish the observed macOS results, not universal cross-platform compatibility. A Linux x86-64 native extension build and targeted synthetic extraction smoke tests also succeeded during development; comprehensive Linux and Windows regression testing remains planned.
+
 On Apple Silicon with Clang, run the production sanitizer regressions:
 
 ```bash
@@ -587,7 +734,7 @@ After building the scalar-only and ARM64-enabled release libraries in `native/bu
 python -u experiments/native/benchmark_dispatch.py
 ```
 
-These native development commands currently target macOS on Apple Silicon. Cross-platform build automation and Python extension packaging remain planned.
+The native development scripts were exercised on macOS. The optional Python extension is implemented; cross-platform release build automation and native wheel distribution remain planned.
 
 ### Code Quality
 
@@ -689,12 +836,18 @@ ruff format --check .
 - [x] Thread-safe public C API dispatch
 - [x] Production scalar and ARM64 correctness, concurrency, ASan, UBSan, and TSan regression tests
 - [x] Dispatch overhead benchmark on Apple Silicon
-- [ ] Production AVX2 runtime regression and Linux/Windows validation
+- [x] Production AVX2 runtime regression on Intel macOS
+- [ ] Comprehensive Linux and Windows validation
 - [ ] SHA-NI investigation (deferred)
-- [ ] CPython extension and Python fallback integration
+- [x] CPython extension and Python fallback integration
 - [ ] Cross-platform native wheels
-- [ ] Native real-package benchmarks and adaptive multicore processing
-- [ ] Full compatibility regression
+- [x] Adaptive worker allocation (Low, Auto, Max)
+- [x] Bounded executor and parallel payload decryption
+- [x] Native parallel extraction integration and cooperative cancellation
+- [x] Real-package throughput and memory benchmarks on Apple Silicon
+- [x] Full 23-package compatibility regression on Apple Silicon
+
+The extraction optimization milestone is complete. Further platform certification, release packaging, and optional future cryptographic optimizations remain separate from the completed extraction phase.
 
 ### Phase 6 — Desktop Application
 

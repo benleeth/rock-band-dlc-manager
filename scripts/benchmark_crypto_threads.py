@@ -17,10 +17,7 @@ CHUNK_SIZE = 256 * 1024
 REPEATS = 9
 KEY = bytes.fromhex("00112233445566778899aabbccddeeff")
 FIRST_BLOCK = 12345
-EXPECTED_SHA256 = (
-    "56a3bbaf2b365b4734f99241ff9b550b2"
-    "d4040b9a5b72481e18b6fee4c23b50c"
-)
+EXPECTED_SHA256 = "56a3bbaf2b365b4734f99241ff9b550b2d4040b9a5b72481e18b6fee4c23b50c"
 HEADER = {"release_type": PKG_RELEASE_TYPE_DEBUG, "qa_digest": KEY}
 
 
@@ -52,7 +49,7 @@ def run_once(executor, jobs, output):
     cpu_start = time.process_time()
     start = time.perf_counter()
     for (offset, data), result in zip(jobs, executor.map(process, jobs), strict=True):
-        output[offset:offset + len(data)] = result
+        output[offset : offset + len(data)] = result
     elapsed = time.perf_counter() - start
     cpu_elapsed = time.process_time() - cpu_start
 
@@ -70,7 +67,7 @@ def main() -> None:
     workers = sorted({1, 2, 4, 8, 16, cpus})
     payload = b"\xaa" * PAYLOAD_SIZE
     jobs = [
-        (offset, payload[offset:offset + CHUNK_SIZE])
+        (offset, payload[offset : offset + CHUNK_SIZE])
         for offset in range(0, PAYLOAD_SIZE, CHUNK_SIZE)
     ]
     output = bytearray(PAYLOAD_SIZE)
@@ -113,15 +110,19 @@ def main() -> None:
                 statistics.stdev(samples) / statistics.mean(samples) * 100,
             )
     print("\nSUMMARY (median throughput; CPU equivalents = CPU time / wall time)")
-    print(f"{'Backend':>8} {'Workers':>7} {'MiB/s':>10} {'Speedup':>9} "
-          f"{'Efficiency':>11} {'CPU eq.':>8} {'CV':>8}")
+    print(
+        f"{'Backend':>8} {'Workers':>7} {'MiB/s':>10} {'Speedup':>9} "
+        f"{'Efficiency':>11} {'CPU eq.':>8} {'CV':>8}"
+    )
     for name in backends:
         baseline = results[name, 1][0]
         for count in workers:
             rate, cores, cv = results[name, count]
             speedup = rate / baseline
-            print(f"{name:>8} {count:7} {rate:10.2f} {speedup:8.2f}x "
-                  f"{speedup / count:10.2%} {cores:8.2f} {cv:7.2f}%")
+            print(
+                f"{name:>8} {count:7} {rate:10.2f} {speedup:8.2f}x "
+                f"{speedup / count:10.2%} {cores:8.2f} {cv:7.2f}%"
+            )
     rss = peak_rss_mib()
     print(f"\nProcess peak RSS: {rss:.2f} MiB" if rss is not None else "Peak RSS unavailable")
     print(f"Timed measurements: {len(workers) * len(backends) * REPEATS}")

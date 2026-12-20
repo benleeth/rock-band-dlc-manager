@@ -10,20 +10,16 @@ from rbmanager.crypto import (
     get_backend,
 )
 
-KEY = bytes.fromhex(
-    "00112233445566778899aabbccddeeff"
-)
+KEY = bytes.fromhex("00112233445566778899aabbccddeeff")
 
 MAX_COUNTER = (1 << 64) - 1
 
 EXPECTED_KEYSTREAM = bytes.fromhex(
-    "aa066658ceca90cbcb958ba45fca36ca"
-    "ac1a39ab20082f0dfa24dcc8fab1e75f"
+    "aa066658ceca90cbcb958ba45fca36caac1a39ab20082f0dfa24dcc8fab1e75f"
 )
 
 EXPECTED_CIPHERTEXT = bytes.fromhex(
-    "aa07645bcacf96ccc39c81af53c738c5b"
-    "c0b2bb8341d391ae23dc6d3e6acf940"
+    "aa07645bcacf96ccc39c81af53c738c5bc0b2bb8341d391ae23dc6d3e6acf940"
 )
 
 
@@ -44,11 +40,7 @@ def reference_keystream(
         first_block,
         first_block + (size + 15) // 16,
     ):
-        output.extend(
-            hashlib.sha1(
-                prefix + struct.pack(">Q", counter)
-            ).digest()[:16]
-        )
+        output.extend(hashlib.sha1(prefix + struct.pack(">Q", counter)).digest()[:16])
 
     return bytes(output[:size])
 
@@ -66,19 +58,13 @@ def test_backend_is_not_native(
 def test_known_keystream(
     backend: PythonCryptoBackend,
 ) -> None:
-    assert (
-        backend.debug_keystream(KEY, 0, 32)
-        == EXPECTED_KEYSTREAM
-    )
+    assert backend.debug_keystream(KEY, 0, 32) == EXPECTED_KEYSTREAM
 
 
 def test_known_ciphertext(
     backend: PythonCryptoBackend,
 ) -> None:
-    assert (
-        backend.debug_crypt(KEY, 0, bytes(range(32)))
-        == EXPECTED_CIPHERTEXT
-    )
+    assert backend.debug_crypt(KEY, 0, bytes(range(32))) == EXPECTED_CIPHERTEXT
 
 
 @pytest.mark.parametrize(
@@ -122,9 +108,7 @@ def test_round_trip(
     backend: PythonCryptoBackend,
     size: int,
 ) -> None:
-    plaintext = bytes(
-        index % 256 for index in range(size)
-    )
+    plaintext = bytes(index % 256 for index in range(size))
 
     ciphertext = backend.debug_crypt(
         KEY,
@@ -132,11 +116,14 @@ def test_round_trip(
         plaintext,
     )
 
-    assert backend.debug_crypt(
-        KEY,
-        12345,
-        ciphertext,
-    ) == plaintext
+    assert (
+        backend.debug_crypt(
+            KEY,
+            12345,
+            ciphertext,
+        )
+        == plaintext
+    )
 
 
 def test_invalid_key(
