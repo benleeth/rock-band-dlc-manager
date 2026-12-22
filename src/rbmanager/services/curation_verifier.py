@@ -1,7 +1,8 @@
 import shutil
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from pathlib import Path
+from typing import BinaryIO
 
 from rbmanager.models.curation_plan import CurationPlan
 from rbmanager.models.extraction_result import ExtractionResult
@@ -48,6 +49,19 @@ class CurationVerifier:
         return plan
 
     def verify(self, extraction: ExtractionResult, plan: CurationPlan) -> ValidationResult:
+        assets, names, _ = self._verify_structure(extraction, plan)
+        for name in names:
+            target = extraction.workspace.curated / name
+            with target.open("rb") as copied:
+                for _ in self._verified_chunks(plan.source / name, target, copied):
+                    pass
+        self.identity.verify_path(extraction.source, extraction.source_identity)
+        return assets
+
+    def _verify_structure(
+        self, extraction: ExtractionResult, plan: CurationPlan
+    ) -> tuple[ValidationResult, tuple[str, ...], bytes]:
+        """Return the files still requiring byte comparison and the expected DTA."""
         selected = {song.identifier for song in plan.retained_songs}
         if self.plan(extraction, selected) != plan:
             raise CurationError("Stale or unrelated curation plan")
@@ -74,21 +88,19 @@ class CurationVerifier:
         assets = SongAssetValidator().validate(plan.retained_songs, expected, dta)
         require_valid(assets)
 
-        for item in expected:
-            if item.is_file and item.name != dta:
-                self._compare(plan.source / item.name, root / item.name)
-        self.identity.verify_path(extraction.source, extraction.source_identity)
-        return assets
+        names = tuple(item.name for item in expected if item.is_file and item.name != dta)
+        return assets, names, rendered
 
     @staticmethod
-    def _compare(source: Path, target: Path) -> None:
-        with source.open("rb") as original, target.open("rb") as copied:
+    def _verified_chunks(source: Path, target: Path, copied: BinaryIO) -> Iterator[bytes]:
+        with source.open("rb") as original:
             while True:
-                chunk = original.read(1024 * 1024)
-                if chunk != copied.read(1024 * 1024):
+                chunk = copied.read(1024 * 1024)
+                if chunk != original.read(1024 * 1024):
                     raise CurationError(f"Curated file differs from extraction: {target}")
                 if not chunk:
                     return
+                yield chunk
 
     def curate(self, extraction: ExtractionResult, plan: CurationPlan) -> ValidationResult:
         selected = (song.identifier for song in plan.retained_songs)

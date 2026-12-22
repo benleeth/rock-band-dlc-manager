@@ -471,7 +471,7 @@ def item_chunks(name, path, size, generated_sfo):
 
 def repack_pkg(src_dir: Path, template_pkg: Path | None, out_pkg: Path, settings: PkgSettings | None = None,
                progress_cb=None, log_cb=None, cancel_flag=None, content_id: str | None = None,
-               generated_sfo: bytes | None = None) -> None:
+               generated_sfo: bytes | None = None, *, verified_inputs=None) -> None:
     def log(msg):
         if log_cb:
             log_cb(msg)
@@ -506,7 +506,18 @@ def repack_pkg(src_dir: Path, template_pkg: Path | None, out_pkg: Path, settings
     revision = tpl['revision']
     debug = revision == PKG_RELEASE_TYPE_DEBUG
 
-    items = collect_repack_items(src_dir, tpl['order'], generated_sfo)
+    if verified_inputs is None:
+        items = collect_repack_items(src_dir, tpl['order'], generated_sfo)
+        chunks = item_chunks
+    else:
+        if scratch or generated_sfo is not None or content_id is not None:
+            raise ValueError("Verified inputs require the unchanged template")
+        items = [(entry.name, None, entry.is_directory) for entry in verified_inputs.entries]
+        approved = {entry.name: entry for entry in verified_inputs.entries}
+
+        def chunks(name, path, size, sfo):
+            return verified_inputs.chunks(name, CRYPT_CHUNK)
+
     if not items:
         raise ValueError("Source folder is empty.")
     present = {name for name, _, _ in items}
@@ -526,7 +537,12 @@ def repack_pkg(src_dir: Path, template_pkg: Path | None, out_pkg: Path, settings
         default = TYPE_OVERWRITE | (FLAG_DIR if is_dir else TYPE_RAW)
         old = tpl['flags'].get(name)
         flags = old if old is not None and ((old & 0xFF) == FLAG_DIR) == is_dir else default
-        size = 0 if is_dir else (len(generated_sfo) if path is None else path.stat().st_size)
+        if verified_inputs is None:
+            size = 0 if is_dir else (len(generated_sfo) if path is None else path.stat().st_size)
+        else:
+            if old != approved[name].flags or flags != old:
+                raise ValueError(f"Template flags changed for {name}")
+            size = approved[name].size
         records.append(struct.pack(ITEM_FMT, n_off, len(nr), pos, size, flags, 0))
         sizes.append(size)
         if not is_dir:
@@ -548,7 +564,7 @@ def repack_pkg(src_dir: Path, template_pkg: Path | None, out_pkg: Path, settings
         for (name, path, is_dir), size in zip(items, sizes):
             if is_dir:
                 continue
-            for chunk in item_chunks(name, path, size, generated_sfo):
+            for chunk in chunks(name, path, size, generated_sfo):
                 if cancel_flag is not None and cancel_flag.is_set():
                     raise InterruptedError("Cancelled")
                 qa.update(chunk)
@@ -610,7 +626,7 @@ def repack_pkg(src_dir: Path, template_pkg: Path | None, out_pkg: Path, settings
                 if is_dir:
                     continue
                 log(f"PACKING FILE: {name} ({size / 1024:,.1f} KB)\n")
-                for chunk in item_chunks(name, path, size, generated_sfo):
+                for chunk in chunks(name, path, size, generated_sfo):
                     if cancel_flag is not None and cancel_flag.is_set():
                         raise InterruptedError("Cancelled")
                     emit_plain(chunk)

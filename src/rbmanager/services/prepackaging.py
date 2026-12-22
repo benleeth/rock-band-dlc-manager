@@ -33,14 +33,22 @@ class PrepackagingValidator:
     def __init__(self, manager: WorkspaceManager):
         self.verifier = CurationVerifier(manager)
 
-    def _record(self, root: Path, path: Path) -> FileRecord:
+    def _record(self, root: Path, path: Path, reference: Path | bytes) -> FileRecord:
         identity = self.verifier.identity
         expected = identity.capture_path(path)
         if path.stat().st_nlink != 1:
             raise CurationError(f"Hard-linked curated file: {path}")
         with path.open("rb") as stream:
             identity.verify(stream, expected)
-            digest = hashlib.file_digest(stream, "sha256").digest()
+            fingerprint = hashlib.sha256()
+            if isinstance(reference, bytes):
+                if stream.read(len(reference) + 1) != reference:
+                    raise CurationError("Curated DTA bytes differ from the selection")
+                fingerprint.update(reference)
+            else:
+                for chunk in self.verifier._verified_chunks(reference, path, stream):
+                    fingerprint.update(chunk)
+            digest = fingerprint.digest()
             identity.verify(stream, expected)
         identity.verify_path(path, expected)
         return FileRecord(path.relative_to(root).as_posix(), expected, digest)
@@ -50,14 +58,21 @@ class PrepackagingValidator:
         root = workspace.curated
         if not self.verifier.manager.owns(workspace) or workspace.root.resolve() != workspace.root:
             raise CurationError("Workspace unavailable or redirected")
-        validation = self.verifier.verify(extraction, plan)
+        validation, names, rendered = self.verifier._verify_structure(extraction, plan)
+        references: dict[str, Path | bytes] = {name: plan.source / name for name in names}
+        references[plan.dta_path.relative_to(plan.source).as_posix()] = rendered
         files = []
         directories = []
         for path in sorted(self.verifier.curator._entries(root)):
             if path.is_dir():
                 directories.append(path.relative_to(root).as_posix())
             else:
-                files.append(self._record(root, path))
+                name = path.relative_to(root).as_posix()
+                if name not in references:
+                    raise CurationError(f"Unexpected curated file: {name}")
+                files.append(self._record(root, path, references.pop(name)))
+        if references:
+            raise CurationError("Curated files disappeared during validation")
         self.verifier.identity.verify_path(extraction.source, extraction.source_identity)
         return PreparedCuration(extraction, plan, validation, tuple(files), tuple(directories))
 

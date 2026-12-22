@@ -1,5 +1,8 @@
+import hashlib
 import unittest
 from dataclasses import replace
+from pathlib import Path
+from unittest.mock import patch
 
 import test_curation_verifier as fixtures
 
@@ -75,3 +78,30 @@ class TestPrepackaging(unittest.TestCase):
         validator = PrepackagingValidator(WorkspaceManager(self.case.ws.root.parent))
         with self.assertRaises(CurationError):
             validator.validate(self.prepared)
+
+    def test_single_asset_read_per_snapshot(self):
+        original = self.case.ws.extracted / self.case.asset
+        opened = []
+        real_open = Path.open
+
+        def track(path, *args, **kwargs):
+            if path in (original, self.asset):
+                opened.append(path)
+            return real_open(path, *args, **kwargs)
+
+        with patch.object(Path, "open", track):
+            prepared = self.validator.prepare(self.case.result, self.case.plan)
+            self.assertCountEqual(opened, [original, self.asset])
+            opened.clear()
+            self.validator.validate(prepared)
+            self.assertCountEqual(opened, [original, self.asset])
+
+    def test_recorded_hashes_match_independent_reads(self):
+        for record in self.prepared.files:
+            data = (self.case.out / record.name).read_bytes()
+            self.assertEqual(record.sha256, hashlib.sha256(data).digest())
+
+    def test_same_size_change_before_preparation(self):
+        self.asset.write_bytes(b"edit")
+        with self.assertRaisesRegex(CurationError, "differs from extraction"):
+            self.validator.prepare(self.case.result, self.case.plan)
