@@ -14,9 +14,9 @@ Rebuilt packages have been successfully installed on physical PlayStation 3 hard
 
 The validated extraction pipeline and native cryptographic acceleration are implemented. The optional CPython extension selects ARM64 hardware SHA-1, x86-64 AVX2, or portable scalar C at runtime, with an automatic Python fallback when the extension is unavailable. Bounded multicore extraction is enabled by default in Auto mode.
 
-The full 23-package compatibility regression has passed on Apple Silicon (22 accepted song packages and one expected license-package rejection). The accepted inventory contains 2,101 songs and 58.38 GiB of verified payloads, extracted at an aggregate **1,497.63 MiB/s** with 48.66 MiB peak extraction RSS. The last full macOS regression before retiring PkgLens was **1,457 passing tests and 169 passing subtests**.
+The full 23-package compatibility regression has passed on Apple Silicon (22 accepted song packages and one expected license-package rejection). The accepted inventory contains 2,101 songs and 58.38 GiB of verified payloads, extracted at an aggregate **1,497.63 MiB/s** with 48.66 MiB peak extraction RSS.
 
-Development is now focused on completing the validated curation and repackaging workflow before desktop interface development begins.
+The validated builder passed **66 of 66 round trips** across those 22 collections. The desktop application can inspect one package at a time, select songs and export a verified debug package.
 
 ## Motivation
 
@@ -89,7 +89,7 @@ It also serves as an exploration of Python desktop application development, lega
 - Isolated operation workspaces and automatic failure cleanup.
 - Bounded streaming extraction and extracted file tree verification.
 
-These validators are integrated into the extraction workflow. Equivalent pre-repackaging validation remains planned.
+The builder compares curated files with the extraction, records their identities and SHA-256 hashes, and rechecks the selection before publishing the verified package.
 
 #### Native Cryptographic Acceleration (C layer)
 
@@ -105,17 +105,16 @@ These validators are integrated into the extraction workflow. Equivalent pre-rep
 - Cooperative cancellation and worker shutdown before operation workspace cleanup.
 - Real-package performance and full-inventory compatibility regression on Apple Silicon.
 
+#### Desktop application
+
+- Inspect a package in the background and display validation issues.
+- Search and sort songs, then select individual songs or all visible results.
+
 ### Planned
 
-- Complete native curation and repackaging service integration.
 - Comprehensive Linux and Windows native compatibility and distribution testing.
 - Prebuilt native wheels and compiler-free installation for supported platforms.
-- Desktop processing progress reporting and cancellation controls.
-- Pre-repackaging content validation.
-- Native desktop graphical interface.
-- Searchable and sortable song catalog.
-- Filtering by artist, title, genre, and release year.
-- Individual song and artist selection through the graphical interface.
+- Detailed per-file progress reporting.
 - Persistent local song catalog.
 - Cross-platform application distribution.
 
@@ -179,6 +178,36 @@ The developer uses the [Rock Band community package spreadsheet](https://docs.go
 This spreadsheet is not maintained by or integrated into Rock Band DLC Manager. The application does not download or distribute DLC. Inclusion of this reference does not establish package authenticity, safety, or entitlement. Users must ensure they are legally entitled to possess and use their content.
 
 ## Performance
+
+### Verified package builds
+
+On an Apple M5, the reference inventory completed in **11.94 minutes** with **53.42 MiB** peak process RSS. Aggregate throughput during the build stage was **273.92 MiB/s**. Each supported package was rebuilt three times and re-extracted for independent checks of the directory tree, file hashes, song order and metadata.
+
+| Selection | Builds | Song entries | Files checked |
+|---|---:|---:|---:|
+| First song | 22 | 22 | 245 |
+| Alternating songs starting with the second | 22 | 1,045 | 7,819 |
+| All songs | 22 | 2,101 | 15,672 |
+
+Both Rivals selections retaining Hour of Rats produced the expected warning about the extra chart. The license package was rejected as expected. Source hashes and workspace cleanup passed. These are software round trips. The physical console tests described above covered earlier proof-of-concept builds.
+
+On the 111-song RB1 pack, all 16 timed outputs matched the single-worker reference byte for byte. Each mode ran four times with rotating run order. Build times include verification and exclude extraction, curation and the separate byte comparison.
+
+| Mode | Writer workers | Median build | MiB/s |
+|---|---:|---:|---:|
+| Sequential | 1 | 27.920 s | 129.22 |
+| Low | 2 | 16.873 s | 213.82 |
+| Auto (default) | 7 | 13.494 s | 267.36 |
+| Max | 9 | 13.527 s | 266.72 |
+
+Auto and Max had overlapping timing ranges. Worker counts vary by machine and workload.
+
+Run these checks from the repository root with the reference files available locally. The inventory script expects the exact 23 filenames listed in `scripts/check_inventory_curation.py`.
+
+```bash
+python -u scripts/benchmark_build_modes.py "/path/to/RB1DLCPACK01OF10.pkg" --repeats 4
+python -u scripts/check_inventory_roundtrip.py "/path/to/reference-inventory"
+```
 
 ### Validated package extraction
 
@@ -478,7 +507,7 @@ The project subsequently transitioned toward a native Python package engine base
 
 The vendored PyKG engine provides direct access to package parsing, extraction, cryptographic processing, and template-based package generation without requiring an external package management executable for the native workflow.
 
-The original PkgLens integration has been removed. No external PkgLens executable is required by the application. The validated native extraction pipeline remains implemented; the complete validated curation and repackaging service integration is still under development.
+The original PkgLens integration has been removed. No external PkgLens executable is required by the application. The extraction, curation and verified build services run locally.
 
 ## Architecture
 
@@ -624,7 +653,15 @@ Alternatively:
 python -m rbmanager
 ```
 
-The current application entry point is a development placeholder. The desktop graphical interface has not yet been implemented.
+Choose **Open package** and select a PS3 DLC package. Inspection runs in the background without extracting files. A successful inspection starts with every song checked.
+
+Search by title, artist, album, genre, year or identifier. Click a column heading to sort. Filter by artist and genre, or combine both with search. **Reset filters** restores the full list without changing selections. **Show IDs** reveals song identifiers. Use the checkboxes beside song titles to change individual selections. The **Select visible** checkbox selects or clears only matching rows. The status bar sums file sizes inside song folders and excludes package overhead and shared metadata. Sorting leaves the original song order intact for the selection.
+
+Selections are temporary. Opening another package or closing the window clears them. Use **Selected only** or **Excluded only** to review the selection. **Invert visible** affects only matching rows. Export includes all checked songs, including hidden rows, in source order. Estimated output subtracts excluded assets from the original size. Changes to metadata and alignment can affect the final size.
+
+Choose **Settings** to save Low, Auto (default) or Max for extraction and building. Click **Export package** and choose a new .pkg filename. Existing files are never replaced. The verified builder supports debug templates. The application does not install packages.
+
+Export uses a temporary workspace beside the destination. Allow three times the original size plus 256 MiB free on a volume supporting hard links. For FAT or exFAT drives, export to a compatible local drive first. Cancellation is cooperative and can wait for a validation or curation stage to finish. Once the verified file is published, cancellation cannot undo the save.
 
 ## Testing
 
@@ -655,7 +692,9 @@ The test suite covers:
 - Adaptive worker allocation and bounded executor ordering, backpressure, exceptions, and cancellation.
 - Parallel payload and extraction equivalence, source mutation detection, and worker/workspace cleanup.
 
-Before legacy PkgLens removal, the established Python regression baseline on Apple Silicon was **1,457 passing tests and 169 passing subtests in 2.30 seconds**. Ruff lint and format checks passed. Fourteen obsolete integration tests were removed and twelve distribution verification tests added; the new expected total is 1,455, pending the next full macOS test run. Native experimental and production C tests are separate from the Python suite. The full real-package inventory regression is also separate and uses local user-supplied packages.
+The desktop tests use Qt's offscreen platform by default. Install the project dependencies to include these tests. Run them separately with `python -m pytest tests/test_main_window.py -q`.
+
+Native experimental and production C tests are separate from the Python suite. The full real-package inventory regression is also separate and uses local user-supplied packages.
 
 Security tests use synthetic package headers and simulated package entries to evaluate malformed or prohibited input without requiring actual malicious software.
 
@@ -777,7 +816,7 @@ ruff format --check .
 - [x] Package size estimation
 - [x] Storage savings calculations
 - [x] Non-destructive curation
-- [ ] Comprehensive automated curation tests
+- [x] Automated curation tests and 66 real-package round trips
 
 ### Phase 4 — Native Package Management
 
@@ -788,8 +827,8 @@ ruff format --check .
 - [x] Template-based package generation
 - [x] Package digest verification
 - [x] Initial physical PlayStation 3 compatibility testing
-- [ ] Native package service integration
-- [ ] Native package service regression tests
+- [x] Native package service integration
+- [x] Native package service regression tests
 - [x] Remove legacy PkgLens integration
 - [x] Verify vendored third-party license inclusion in Python source and wheel distributions
 
@@ -816,9 +855,9 @@ ruff format --check .
 - [x] DTA asset reference validation
 - [x] Private extraction workspaces
 - [x] Automatic failure cleanup
-- [ ] Pre-repackaging validation
+- [x] Pre-repackaging validation
 - [x] Integrated inspection and validated extraction
-- [ ] End-to-end security integration through repackaging
+- [x] End-to-end security integration through repackaging
 
 ### Performance and Native Acceleration
 
@@ -850,15 +889,17 @@ The extraction optimization milestone is complete. Further platform certificatio
 ### Phase 6 — Desktop Application
 
 - [ ] SQLite song catalog
-- [ ] Native PySide6 graphical interface
-- [ ] Package import workflow
+- [x] Native PySide6 graphical interface
+- [x] Single-package inspection and song selection
+- [x] Search and sorting within an open package
+- [ ] Multi-package import workflow
 - [ ] Searchable song catalog
 - [ ] Song filtering and sorting
-- [ ] Individual song and artist selection
-- [ ] Package size and storage savings display
-- [ ] Package validation feedback
-- [ ] Package processing progress reporting
-- [ ] Curated package export workflow
+- [ ] Select by artist across the catalog
+- [x] Package size and storage savings display
+- [x] Package validation feedback
+- [x] Package processing progress reporting
+- [x] Curated package export workflow
 
 ### Phase 7 — Distribution
 

@@ -1,6 +1,17 @@
-def main() -> None:
-    print("Rock Band DLC Manager v0.1.0")
+import sys
+
+
+def main() -> int:
+    from PySide6.QtWidgets import QApplication
+
+    from rbmanager.ui.main_window import MainWindow
+
+    app = QApplication(sys.argv)
+    app.setApplicationName("Rock Band DLC Manager")
+    window = MainWindow()
+    window.show()
+    return app.exec()
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
