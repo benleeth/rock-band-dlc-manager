@@ -4,8 +4,10 @@ from contextlib import nullcontext
 from pathlib import Path
 from threading import Event
 
+from rbmanager.crypto import get_backend
 from rbmanager.models.execution_mode import ExecutionMode
 from rbmanager.models.validation_result import ValidationResult
+from rbmanager.services.bounded_executor import BoundedExecutor
 from rbmanager.services.package_inspector import PackageInspector
 from rbmanager.services.package_payload_reader import PackagePayloadReader
 from rbmanager.services.prepackaging import PreparedCuration
@@ -53,6 +55,14 @@ class PackageBuilder:
         inputs = RepackInputs(self.manager, prepared)
 
         def write(path: Path):
+            size = engine.align16(self.chunk_size)
+            allocation = WorkerAllocator().allocate(
+                mode=self.mode,
+                is_native=get_backend().is_native,
+                task_count=sum((entry.size + size - 1) // size for entry in inputs.entries),
+                chunk_size=size,
+                memory_budget=self.memory_budget,
+            )
             try:
                 engine.repack_pkg(
                     extraction.workspace.curated,
@@ -60,6 +70,7 @@ class PackageBuilder:
                     path,
                     cancel_flag=cancel,
                     verified_inputs=inputs,
+                    writer_executor=BoundedExecutor(allocation),
                 )
             except InterruptedError as exc:
                 if cancel is not None and cancel.is_set():

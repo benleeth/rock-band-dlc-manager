@@ -2,6 +2,7 @@ import hashlib
 import os
 import re
 import struct
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -471,7 +472,10 @@ def item_chunks(name, path, size, generated_sfo):
 
 def repack_pkg(src_dir: Path, template_pkg: Path | None, out_pkg: Path, settings: PkgSettings | None = None,
                progress_cb=None, log_cb=None, cancel_flag=None, content_id: str | None = None,
-               generated_sfo: bytes | None = None, *, verified_inputs=None) -> None:
+               generated_sfo: bytes | None = None, *, verified_inputs=None,
+               writer_executor=None) -> None:
+    if writer_executor is not None and verified_inputs is None:
+        raise ValueError("Writer executor requires verified inputs")
     def log(msg):
         if log_cb:
             log_cb(msg)
@@ -516,7 +520,8 @@ def repack_pkg(src_dir: Path, template_pkg: Path | None, out_pkg: Path, settings
         approved = {entry.name: entry for entry in verified_inputs.entries}
 
         def chunks(name, path, size, sfo):
-            return verified_inputs.chunks(name, CRYPT_CHUNK)
+            size_limit = writer_executor.allocation.chunk_size if writer_executor else CRYPT_CHUNK
+            return verified_inputs.chunks(name, size_limit)
 
     if not items:
         raise ValueError("Source folder is empty.")
@@ -622,15 +627,41 @@ def repack_pkg(src_dir: Path, template_pkg: Path | None, out_pkg: Path, settings
 
             emit_plain(table_blob)
 
-            for (name, path, is_dir), size in zip(items, sizes):
-                if is_dir:
-                    continue
-                log(f"PACKING FILE: {name} ({size / 1024:,.1f} KB)\n")
-                for chunk in chunks(name, path, size, generated_sfo):
-                    if cancel_flag is not None and cancel_flag.is_set():
-                        raise InterruptedError("Cancelled")
-                    emit_plain(chunk)
-                    tick(len(chunk))
+            def payloads():
+                for (name, path, is_dir), size in zip(items, sizes):
+                    if is_dir:
+                        continue
+                    log(f"PACKING FILE: {name} ({size / 1024:,.1f} KB)\n")
+                    yield from chunks(name, path, size, generated_sfo)
+
+            def jobs(position):
+                with closing(payloads()) as source:
+                    for chunk in source:
+                        yield position, chunk
+                        position += align16(len(chunk))
+
+            def transform(job):
+                position, chunk = job
+                padded = chunk + bytes(-len(chunk) % 16)
+                return crypt_stream(crypto_hdr, padded, position), len(chunk)
+
+            if writer_executor is None or writer_executor.allocation.workers <= 1:
+                with closing(payloads()) as source:
+                    for chunk in source:
+                        if cancel_flag is not None and cancel_flag.is_set():
+                            raise InterruptedError("Cancelled")
+                        emit_plain(chunk)
+                        tick(len(chunk))
+            else:
+                # Only the producer advances input streams. Emit and hash in submission order.
+                with closing(jobs(stream_pos)) as tasks:
+                    with writer_executor.map_ordered(
+                        transform, tasks, cancel_event=cancel_flag
+                    ) as results:
+                        for encoded, length in results:
+                            emit(encoded)
+                            stream_pos += len(encoded)
+                            tick(length)
 
             if stream_pos != data_size:
                 raise ValueError(f"Internal layout error: wrote {stream_pos:#x}, expected {data_size:#x}")
