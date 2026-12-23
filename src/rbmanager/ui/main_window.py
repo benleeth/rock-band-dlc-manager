@@ -1,9 +1,10 @@
 """Inspect packages, select songs and export a verified package."""
 
+import sqlite3
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
-from PySide6.QtCore import QSettings, Qt, QThread, Slot
+from PySide6.QtCore import QSettings, QStandardPaths, Qt, QThread, Slot
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from rbmanager.models.execution_mode import ExecutionMode
 from rbmanager.services.package_inspector import PackageInspector
+from rbmanager.services.selection_store import SelectionStore, imported_ids, selection_key
 from rbmanager.services.source_identity import SourceIdentityService
 from rbmanager.ui.export_dialog import ExportDialog, quantity
 from rbmanager.ui.export_job import ExportJob
@@ -108,8 +110,13 @@ def label(text=""):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self, *, selection_path=None):
         super().__init__()
+        if selection_path is None:
+            root = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
+            selection_path = Path(root) / "selections.sqlite3"
+        self.store = SelectionStore(selection_path)
+        self.info = self.key = None
         self.setWindowTitle("Rock Band DLC Manager")
         self.resize(1020, 680)
         self.job = None
@@ -135,6 +142,9 @@ class MainWindow(QMainWindow):
         self.open_button.clicked.connect(self.choose)
         self.preferences = QPushButton(f"Settings · {self.mode.value.title()}")
         self.preferences.clicked.connect(self.configure)
+        self.restore = QPushButton("Use selection from package…")
+        self.restore.clicked.connect(self.choose_selection)
+        header.addWidget(self.restore)
         header.addWidget(self.preferences)
         header.addWidget(self.open_button)
         layout.addLayout(header)
@@ -144,6 +154,9 @@ class MainWindow(QMainWindow):
         self.notice.setObjectName("notice")
         self.notice.hide()
         layout.addWidget(self.notice)
+        self.preference_note = label()
+        self.preference_note.hide()
+        layout.addWidget(self.preference_note)
         tools = QHBoxLayout()
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search title, artist, album, genre, year or ID")
@@ -202,7 +215,7 @@ class MainWindow(QMainWindow):
         self.table.horizontalHeader().setMinimumSectionSize(58)
         for col, width in enumerate((170, 175, 128, 72, 128), 1):
             self.table.setColumnWidth(col, width)
-        self.table.itemChanged.connect(self.refresh)
+        self.table.itemChanged.connect(self.selection_changed)
         self.table.model().layoutChanged.connect(lambda: self.filter_rows(self.search.text()))
         layout.addWidget(self.table, 1)
         self.summary = label()
@@ -310,9 +323,19 @@ class MainWindow(QMainWindow):
         if name:
             self.load(Path(name))
 
-    def load(self, path):
-        if self.job is not None:
+    def choose_selection(self):
+        name, _ = QFileDialog.getOpenFileName(
+            self, "Replace selection from a curated copy", "", "PS3 packages (*.pkg *.PKG)"
+        )
+        if name:
+            self.load(Path(name), selection_only=True)
+
+    def load(self, path, *, selection_only=False):
+        if self.job is not None or self.export_job is not None:
             return
+        self.centralWidget().setEnabled(False)
+        self.previous_details = self.details.text()
+        self.selection_only = selection_only
         self.open_button.setEnabled(False)
         self.export_button.setEnabled(False)
         self.notice.hide()
@@ -330,7 +353,30 @@ class MainWindow(QMainWindow):
             self.close()
             return
         self.open_button.setEnabled(True)
+        self.centralWidget().setEnabled(True)
         result = job.result
+        if self.selection_only:
+            self.details.setText(self.previous_details)
+            try:
+                if result is None:
+                    raise ValueError(job.error)
+                ids = imported_ids(self.info, result)
+            except ValueError as exc:
+                self.preference_note.setText(f"Selection unchanged. {exc}")
+                self.preference_note.show()
+                self.update_counts()
+                return
+            self.reset_filters()
+            self.table.blockSignals(True)
+            for row in range(self.table.rowCount()):
+                included = self.table.item(row, 5).text() in ids
+                state = Qt.CheckState.Checked if included else Qt.CheckState.Unchecked
+                self.table.item(row, 0).setCheckState(state)
+            self.table.blockSignals(False)
+            self.selection_changed()
+            return
+        self.preference_note.hide()
+        self.key = self.info = None
         self.reset_filters()
         for box in (self.artist, self.genre):
             while box.count() > 1:
@@ -357,6 +403,17 @@ class MainWindow(QMainWindow):
             return
         self.source, self.identity = job.path, job.identity
         self.songs = result.songs
+        self.info = result
+        self.key = selection_key(result)
+        try:
+            saved = self.store.load(self.key, {s.identifier for s in self.songs})
+        except (OSError, sqlite3.Error, ValueError, TypeError, RecursionError):
+            saved = None
+            self.preference_note.setText("Could not read saved selection. All songs are checked.")
+            self.preference_note.show()
+        if saved is not None:
+            self.preference_note.setText(f"Restored {len(saved)} of {len(self.songs)} songs.")
+            self.preference_note.show()
         self.sizes = asset_sizes(result)
         self.artist.addItems(sorted({s.artist or "Unknown" for s in self.songs}, key=str.casefold))
         self.genre.addItems(sorted({genre_name(s.genre) for s in self.songs}, key=str.casefold))
@@ -383,7 +440,10 @@ class MainWindow(QMainWindow):
                 if column == 3:
                     item.setData(Qt.ItemDataRole.UserRole, song.genre or "")
                 if column == 0:
-                    item.setCheckState(Qt.CheckState.Checked)
+                    included = saved is None or song.identifier in saved
+                    item.setCheckState(
+                        Qt.CheckState.Checked if included else Qt.CheckState.Unchecked
+                    )
                 self.table.setItem(row, column, item)
         self.table.blockSignals(False)
         self.table.setSortingEnabled(True)
@@ -434,7 +494,19 @@ class MainWindow(QMainWindow):
                 state = Qt.CheckState.Checked if on else Qt.CheckState.Unchecked
                 self.table.item(row, 0).setCheckState(state)
         self.table.blockSignals(False)
+        self.selection_changed()
+
+    def selection_changed(self):
         self.refresh()
+        if self.key is None:
+            return
+        try:
+            self.store.save(self.key, self.selected_ids())
+        except (OSError, sqlite3.Error):
+            self.preference_note.setText("Selection is in memory only. Could not save locally.")
+        else:
+            self.preference_note.setText("Selection saved locally.")
+        self.preference_note.show()
 
     def update_counts(self):
         selected = set(self.selected_ids())
@@ -453,6 +525,7 @@ class MainWindow(QMainWindow):
                 or self.scope.currentIndex()
             )
         )
+        self.restore.setEnabled(bool(self.songs))
         self.invert.setEnabled(bool(visible))
         self.export_button.setEnabled(bool(selected) and self.job is None)
         self.master.setEnabled(bool(visible))

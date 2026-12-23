@@ -486,7 +486,7 @@ Users should only process packages obtained from trusted sources. The applicatio
 |---|---|
 | Python | Core application logic |
 | PySide6 / Qt | Desktop graphical interface |
-| SQLite | Planned local data persistence |
+| SQLite | Local song selections |
 | PyKG | Native PS3 package extraction and generation |
 | PyCryptodome (`pycryptodomex`) | Cryptographic package processing |
 | C11 / CPython stable ABI | Optional native cryptographic extension and runtime dispatch |
@@ -657,7 +657,11 @@ Choose **Open package** and select a PS3 DLC package. Inspection runs in the bac
 
 Search by title, artist, album, genre, year or identifier. Click a column heading to sort. Filter by artist and genre, or combine both with search. **Reset filters** restores the full list without changing selections. **Show IDs** reveals song identifiers. Use the checkboxes beside song titles to change individual selections. The **Select visible** checkbox selects or clears only matching rows. The status bar sums file sizes inside song folders and excludes package overhead and shared metadata. Sorting leaves the original song order intact for the selection.
 
-Selections are temporary. Opening another package or closing the window clears them. Use **Selected only** or **Excluded only** to review the selection. **Invert visible** affects only matching rows. Export includes all checked songs, including hidden rows, in source order. Estimated output subtracts excluded assets from the original size. Changes to metadata and alignment can affect the final size.
+Selections save automatically in `selections.sqlite3` in the application's local data directory. The app stores song identifiers under a key derived from the content ID, title ID, DTA path and ordered song metadata. Renaming or moving a package preserves its selection. Copies with identical key metadata share a selection. A curated subset gets its own selection. An empty selection stays empty. If the database cannot be read, the app shows a warning and starts with all songs checked.
+
+To recover a selection made before this feature, open the original package and click **Use selection from package…**. Choose its curated copy. If the package identifiers, DTA path and song records match, the app replaces the original's checked songs with those in the copy and saves that selection. To select everything again, reset filters and check **Select visible**.
+
+Use **Selected only** or **Excluded only** to review the selection. **Invert visible** affects only matching rows. Export includes all checked songs, including hidden rows, in source order. Estimated output subtracts excluded assets from the original size. Changes to metadata and alignment can affect the final size.
 
 Choose **Settings** to save Low, Auto (default) or Max for extraction and building. Click **Export package** and choose a new .pkg filename. Existing files are never replaced. The verified builder supports debug templates. The application does not install packages.
 
@@ -888,6 +892,7 @@ The extraction optimization milestone is complete. Further platform certificatio
 
 ### Phase 6 — Desktop Application
 
+- [x] Persistent package selections and recovery from curated copies
 - [ ] SQLite song catalog
 - [x] Native PySide6 graphical interface
 - [x] Single-package inspection and song selection

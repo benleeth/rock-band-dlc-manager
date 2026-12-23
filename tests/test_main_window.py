@@ -10,14 +10,14 @@ pytest.importorskip("PySide6.QtWidgets")
 
 
 @pytest.fixture
-def window():
+def window(tmp_path_factory):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
 
     from rbmanager.ui.main_window import MainWindow
 
     app = QApplication.instance() or QApplication([])
-    widget = MainWindow()
+    widget = MainWindow(selection_path=tmp_path_factory.mktemp("prefs") / "songs.db")
     widget.show()
     try:
         yield widget
@@ -228,3 +228,74 @@ def test_export_cancel(window, tmp_path, monkeypatch):
     assert "cancelled" in window.notice.text()
     assert list(tmp_path.iterdir()) == [source]
     assert window.export_button.isEnabled()
+
+
+def test_restore_in_new_window_after_move(window, tmp_path):
+    from rbmanager.ui.main_window import MainWindow
+
+    source = tmp_path / "source.pkg"
+    source.write_bytes(two_songs())
+    window.load(source)
+    wait_for_load(window)
+    window.search.setText("one")
+    window.master.click()
+    window.close()
+    other = MainWindow(selection_path=window.store.path)
+    try:
+        other.load(source.rename(tmp_path / "moved.pkg"))
+        wait_for_load(other)
+        assert other.selected_ids() == ("two_v2",)
+    finally:
+        other.close()
+
+
+def test_restore_empty_selection(window, tmp_path):
+    source = tmp_path / "source.pkg"
+    source.write_bytes(two_songs())
+    window.load(source)
+    wait_for_load(window)
+    window.master.click()
+    window.load(source)
+    wait_for_load(window)
+    assert window.selected_ids() == ()
+    assert not window.export_button.isEnabled()
+
+
+def test_import_selection_from_export(window, tmp_path):
+    source = tmp_path / "source.pkg"
+    source.write_bytes(two_songs())
+    window.load(source)
+    wait_for_load(window)
+    window.search.setText("one")
+    window.master.click()
+    output = tmp_path / "curated.pkg"
+    window.start_export(output)
+    wait_for_export(window)
+    window.export_dialog.action.click()
+    window.master.click()
+    assert len(window.selected_ids()) == 2
+    window.load(output, selection_only=True)
+    wait_for_load(window)
+    assert window.source == source.resolve()
+    assert window.selected_ids() == ("two_v2",)
+    window.load(output)
+    wait_for_load(window)
+    window.master.click()
+    window.load(source, selection_only=True)
+    wait_for_load(window)
+    assert window.selected_ids() == ()
+    assert "unchanged" in window.preference_note.text()
+    window.load(source)
+    wait_for_load(window)
+    assert window.selected_ids() == ("two_v2",)
+
+
+def test_storage_failure(window, tmp_path):
+    source = tmp_path / "source.pkg"
+    source.write_bytes(two_songs())
+    window.store.path = tmp_path
+    window.load(source)
+    wait_for_load(window)
+    assert len(window.selected_ids()) == 2
+    window.master.click()
+    assert "memory only" in window.preference_note.text()
