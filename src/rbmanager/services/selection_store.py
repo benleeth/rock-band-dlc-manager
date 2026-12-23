@@ -15,6 +15,8 @@ def selection_key(info):
         info.dta_path,
         [(s.identifier, s.asset_path, s.raw_dta) for s in info.songs],
     ]
+    if warnings := info.song_warnings:
+        metadata.append(sorted(warnings))
     return hashlib.sha256(json.dumps(metadata).encode()).hexdigest()
 
 
@@ -58,6 +60,12 @@ class SelectionStore:
         return set(ids)
 
     def save(self, key, ids):
+        self.save_many({key: ids})
+
+    def save_many(self, selections):
         with closing(self._connect()) as db, db:
             self._setup(db)
-            db.execute("INSERT OR REPLACE INTO selections VALUES (?, ?)", (key, json.dumps(ids)))
+            db.executemany(
+                "INSERT OR REPLACE INTO selections VALUES (?, ?)",
+                [(key, json.dumps(ids)) for key, ids in selections.items()],
+            )

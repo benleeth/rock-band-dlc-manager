@@ -4,15 +4,16 @@ import sqlite3
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
-from PySide6.QtCore import QSettings, QStandardPaths, Qt, QThread, Slot
+from PySide6.QtCore import QSettings, QSignalBlocker, QStandardPaths, Qt, QThread, Slot
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QHBoxLayout,
     QHeaderView,
-    QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -24,32 +25,15 @@ from PySide6.QtWidgets import (
 )
 
 from rbmanager.models.execution_mode import ExecutionMode
-from rbmanager.services.package_inspector import PackageInspector
+from rbmanager.services.catalog import inspect_file
+from rbmanager.services.package_export import FAT32_MAX
 from rbmanager.services.selection_store import SelectionStore, imported_ids, selection_key
 from rbmanager.services.source_identity import SourceIdentityService
+from rbmanager.ui.catalog_dialog import CatalogDialog
 from rbmanager.ui.export_dialog import ExportDialog, quantity
 from rbmanager.ui.export_job import ExportJob
-
-
-def genre_name(raw):
-    names = {
-        "classicrock": "Classic Rock",
-        "indierock": "Indie Rock",
-        "hardrock": "Hard Rock",
-        "southernrock": "Southern Rock",
-        "newwave": "New Wave",
-        "numetal": "Nu Metal",
-        "poprock": "Pop Rock",
-        "hiphoprap": "Hip-Hop / Rap",
-        "rbsoulfunk": "R&B / Soul / Funk",
-        "popdanceelectronic": "Pop / Dance / Electronic",
-        "metal": "Metal",
-        "glam": "Glam",
-        "other": "Other",
-        "prog": "Progressive",
-        "jrock": "J-Rock",
-    }
-    return names.get(raw.casefold(), raw.replace("_", " ").title()) if raw else "Unknown"
+from rbmanager.ui.genres import genre_name
+from rbmanager.ui.song_warning import confirm_song, flag_song
 
 
 def asset_sizes(result):
@@ -69,18 +53,6 @@ def size_label(size):
     if size >= 1024**2:
         return f"{size / 1024**2:.1f} MiB"
     return f"{size:,} B"
-
-
-def inspect_file(path):
-    identity = SourceIdentityService()
-    path = path.resolve(strict=True)
-    identity.capture_path(path)
-    with path.open("rb") as stream:
-        before = identity.capture(stream)
-        result = PackageInspector().inspect(stream)
-        identity.verify(stream, before)
-        identity.verify_path(path, before)
-    return result
 
 
 class Inspection(QThread):
@@ -124,7 +96,9 @@ class MainWindow(QMainWindow):
         self.export_job = None
         self.source = self.identity = None
         self.settings = QSettings("RBManager", "Rock Band DLC Manager")
+        self.guard = self.settings.value("fat32", True, type=bool)
         self.mode = ExecutionMode(self.settings.value("mode", "auto"))
+        self.risks = {}
         self.songs = ()
         self.sizes = {}
         panel = QWidget()
@@ -144,6 +118,9 @@ class MainWindow(QMainWindow):
         self.preferences.clicked.connect(self.configure)
         self.restore = QPushButton("Use selection from package…")
         self.restore.clicked.connect(self.choose_selection)
+        self.catalog_button = QPushButton("Catalog…")
+        self.catalog_button.clicked.connect(self.open_catalog)
+        header.addWidget(self.catalog_button)
         header.addWidget(self.restore)
         header.addWidget(self.preferences)
         header.addWidget(self.open_button)
@@ -218,6 +195,8 @@ class MainWindow(QMainWindow):
         self.table.itemChanged.connect(self.selection_changed)
         self.table.model().layoutChanged.connect(lambda: self.filter_rows(self.search.text()))
         layout.addWidget(self.table, 1)
+        self.capacity = label()
+        layout.addWidget(self.capacity)
         self.summary = label()
         self.statusBar().addWidget(self.summary, 1)
         self.statusBar().setContentsMargins(20, 5, 20, 10)
@@ -246,20 +225,54 @@ class MainWindow(QMainWindow):
         """)
         self.update_counts()
 
+    def open_catalog(self):
+        dialog = CatalogDialog(self)
+        dialog.changed.connect(self.sync_selection)
+        dialog.exec()
+        if dialog.target is not None:
+            self.load(dialog.target)
+        dialog.deleteLater()
+
+    def sync_selection(self, key, ids):
+        if key != self.key:
+            return
+        self.table.blockSignals(True)
+        for row in range(self.table.rowCount()):
+            checked = self.table.item(row, 5).text() in ids
+            state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+            self.table.item(row, 0).setCheckState(state)
+        self.table.blockSignals(False)
+        self.refresh()
+        self.preference_note.setText("Selection updated from catalog.")
+        self.preference_note.show()
+
     def configure(self):
-        modes = [m.value.title() for m in ExecutionMode]
-        value, ok = QInputDialog.getItem(
-            self,
-            "Performance settings",
-            "Processing mode for extraction and rebuilding",
-            modes,
-            modes.index(self.mode.value.title()),
-            False,
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Export settings")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(label("Processing mode"))
+        modes = QComboBox()
+        modes.addItems([m.value.title() for m in ExecutionMode])
+        modes.setCurrentText(self.mode.value.title())
+        layout.addWidget(modes)
+        guard = QCheckBox("Limit output to FAT32 file size (4,294,967,295 bytes)")
+        guard.setChecked(self.guard)
+        layout.addWidget(guard)
+        layout.addWidget(label("Export to a local drive first, then copy the package to USB."))
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
         )
-        if ok:
-            self.mode = ExecutionMode(value.lower())
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec():
+            self.mode = ExecutionMode(modes.currentText().lower())
+            self.guard = guard.isChecked()
+            self.settings.setValue("fat32", self.guard)
             self.settings.setValue("mode", self.mode.value)
-            self.preferences.setText(f"Settings · {value}")
+            self.preferences.setText(f"Settings · {self.mode.value.title()}")
+            self.update_counts()
+        dialog.deleteLater()
 
     def save(self):
         if self.export_job is not None:
@@ -283,7 +296,13 @@ class MainWindow(QMainWindow):
         if self.job or self.export_job or not self.selected_ids():
             return
         self.export_job = ExportJob(
-            self, self.source, self.identity, self.selected_ids(), target, self.mode
+            self,
+            self.source,
+            self.identity,
+            self.selected_ids(),
+            target,
+            self.mode,
+            limit=FAT32_MAX if self.guard else None,
         )
         self.export_dialog = ExportDialog(self, target, len(self.selected_ids()))
         self.export_dialog.cancel_requested.connect(self.save)
@@ -369,7 +388,8 @@ class MainWindow(QMainWindow):
             self.reset_filters()
             self.table.blockSignals(True)
             for row in range(self.table.rowCount()):
-                included = self.table.item(row, 5).text() in ids
+                identifier = self.table.item(row, 5).text()
+                included = identifier in ids and identifier not in self.risks
                 state = Qt.CheckState.Checked if included else Qt.CheckState.Unchecked
                 self.table.item(row, 0).setCheckState(state)
             self.table.blockSignals(False)
@@ -385,6 +405,7 @@ class MainWindow(QMainWindow):
         self.table.clearContents()
         self.table.setRowCount(0)
         self.heading.setText(job.path.name)
+        self.risks = {}
         self.songs = ()
         self.sizes = {}
         message = job.error
@@ -403,13 +424,14 @@ class MainWindow(QMainWindow):
             return
         self.source, self.identity = job.path, job.identity
         self.songs = result.songs
+        self.risks = result.song_warnings
         self.info = result
         self.key = selection_key(result)
         try:
             saved = self.store.load(self.key, {s.identifier for s in self.songs})
         except (OSError, sqlite3.Error, ValueError, TypeError, RecursionError):
             saved = None
-            self.preference_note.setText("Could not read saved selection. All songs are checked.")
+            self.preference_note.setText("Could not read saved selection. Using defaults.")
             self.preference_note.show()
         if saved is not None:
             self.preference_note.setText(f"Restored {len(saved)} of {len(self.songs)} songs.")
@@ -440,7 +462,10 @@ class MainWindow(QMainWindow):
                 if column == 3:
                     item.setData(Qt.ItemDataRole.UserRole, song.genre or "")
                 if column == 0:
-                    included = saved is None or song.identifier in saved
+                    warning = self.risks.get(song.identifier)
+                    if warning:
+                        flag_song(item, warning)
+                    included = not warning if saved is None else song.identifier in saved
                     item.setCheckState(
                         Qt.CheckState.Checked if included else Qt.CheckState.Unchecked
                     )
@@ -488,6 +513,8 @@ class MainWindow(QMainWindow):
         self.table.blockSignals(True)
         for row in range(self.table.rowCount()):
             if not self.table.isRowHidden(row):
+                if self.table.item(row, 5).text() in self.risks:
+                    continue
                 on = checked
                 if on is None:
                     on = self.table.item(row, 0).checkState() != Qt.CheckState.Checked
@@ -496,7 +523,14 @@ class MainWindow(QMainWindow):
         self.table.blockSignals(False)
         self.selection_changed()
 
-    def selection_changed(self):
+    def selection_changed(self, item=None):
+        if item is not None and item.column() == 0 and item.checkState() == Qt.CheckState.Checked:
+            identifier = self.table.item(item.row(), 5).text()
+            if warning := self.risks.get(identifier):
+                if not confirm_song(self, item.text(), warning):
+                    with QSignalBlocker(self.table):
+                        item.setCheckState(Qt.CheckState.Unchecked)
+                    return
         self.refresh()
         if self.key is None:
             return
@@ -526,13 +560,17 @@ class MainWindow(QMainWindow):
             )
         )
         self.restore.setEnabled(bool(self.songs))
-        self.invert.setEnabled(bool(visible))
+        eligible = visible.difference(self.risks)
+        self.invert.setEnabled(bool(eligible))
+        hint = "Unverified songs must be changed individually." if self.risks else ""
+        self.master.setToolTip(hint)
+        self.invert.setToolTip(hint)
         self.export_button.setEnabled(bool(selected) and self.job is None)
-        self.master.setEnabled(bool(visible))
+        self.master.setEnabled(bool(eligible))
         state = Qt.CheckState.Unchecked
-        if visible and visible <= selected:
+        if eligible and eligible <= selected:
             state = Qt.CheckState.Checked
-        elif visible & selected:
+        elif eligible & selected:
             state = Qt.CheckState.PartiallyChecked
         self.master.setCheckState(state)
         self.master.setTristate(state == Qt.CheckState.PartiallyChecked)
@@ -540,9 +578,19 @@ class MainWindow(QMainWindow):
             f"{len(visible)} visible · {len(selected)} of {len(self.songs)} selected"
         )
         kept = sum(self.sizes[key] for key in selected)
+        self.capacity.setVisible(bool(self.guard and selected))
         if self.songs:
             excluded = sum(self.sizes.values()) - kept
             size = self.identity.size
+            remaining = FAT32_MAX - (size - excluded)
+            near = remaining <= FAT32_MAX // 10
+            prefix = "Near limit · " if near else ""
+            self.capacity.setText(
+                f"{prefix}FAT32 · Estimated room left {size_label(remaining)}"
+                if remaining >= 0
+                else f"Estimated {size_label(-remaining)} over FAT32 limit · Checked on export"
+            )
+            self.capacity.setStyleSheet("color: #ffd288" if near else "color: #aac1d3")
             estimate = size_label(size - excluded) if selected else "—"
             self.summary.setText(
                 f"Original {size_label(size)}   ·   Est. output {estimate}   ·   "

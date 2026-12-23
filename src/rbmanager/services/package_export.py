@@ -13,8 +13,20 @@ from rbmanager.services.prepackaging import PrepackagingValidator
 from rbmanager.services.source_identity import SourceIdentityService
 from rbmanager.services.workspace_manager import WorkspaceManager
 
+FAT32_MAX = 2**32 - 1
 
-def export_selection(source, identity, identifiers, destination, mode, cancel, progress):
+
+def check_output_size(size, limit):
+    if limit is not None and size > limit:
+        raise ValueError(
+            f"Verified package exceeds the limit by {size - limit:,} bytes. "
+            "Exclude more songs and export again."
+        )
+
+
+def export_selection(
+    source, identity, identifiers, destination, mode, cancel, progress, *, limit=None
+):
     def stage(message):
         progress(message)
         if cancel.is_set():
@@ -50,6 +62,7 @@ def export_selection(source, identity, identifiers, destination, mode, cancel, p
             stage("Building and verifying the package…")
             output = PackageBuilder(manager, mode=mode).build(prepared, cancel=cancel)
             verifier.verify_path(source, identity)
+            check_output_size(output.stat().st_size, limit)
             stage("Saving verified package…")
             os.link(output, destination)
         finally:

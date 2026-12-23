@@ -158,7 +158,7 @@ class PackageInspector:
                 validation=validation,
             )
 
-        return PackageInspectionResult(
+        result = PackageInspectionResult(
             validation=validation,
             items=read_result.items,
             header=read_result.header,
@@ -167,6 +167,22 @@ class PackageInspector:
             dta_path=dta_path,
             dta_encoding=dta_encoding,
         )
+
+        # Only a referenced song can be individually excluded.
+        variants = [w for w in validation.warnings if w.code == "unverified_mogg"]
+        if len(variants) != len(result.song_warnings):
+            return PackageInspectionResult(
+                validation=ValidationResult(
+                    errors=(
+                        ValidationIssue(
+                            "invalid_file_signature",
+                            "Unverified MOGG outside the declared song assets.",
+                        ),
+                    ),
+                    warnings=tuple(w for w in validation.warnings if w.code != "unverified_mogg"),
+                )
+            )
+        return result
 
     def _validate_signatures(
         self,
@@ -204,6 +220,23 @@ class PackageInspector:
                         item,
                         required,
                     )
+                    if (
+                        item.name.endswith(".mogg")
+                        and prefix == bytes.fromhex("0d000000")
+                        and item.data_size > 3412
+                    ):
+                        # Observed version and 0x0d54 offset. Keep all other variants strict.
+                        header_bytes = self.payload_reader.read_prefix(stream, header, item, 8)
+                        if header_bytes == bytes.fromhex("0d000000540d0000"):
+                            warnings.append(
+                                ValidationIssue(
+                                    "unverified_mogg",
+                                    "Unverified MOGG header (0x0D instead of 0x0B). "
+                                    "Playback may fail. Check this song individually.",
+                                    item.name,
+                                )
+                            )
+                            continue
                 except (PayloadReadError, OSError) as exc:
                     errors.append(
                         ValidationIssue(

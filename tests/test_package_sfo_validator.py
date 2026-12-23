@@ -29,7 +29,7 @@ def validate_fields(validator, fields):
 
 @pytest.mark.parametrize(
     "title_id",
-    ["BLUS30050", "BLUS30463"],
+    ["BLUS30050", "BLUS30282", "BLUS30463"],
 )
 def test_accept_supported_title_id(validator, fields, title_id):
     fields["TITLE_ID"] = title_id

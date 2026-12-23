@@ -5,6 +5,7 @@ from unicodedata import normalize
 from rbmanager.models.package_item import PackageItem
 from rbmanager.models.validation_issue import ValidationIssue
 from rbmanager.models.validation_result import ValidationResult
+from rbmanager.services.companion_assets import companion_target
 
 
 class PackageValidator:
@@ -207,7 +208,7 @@ class PackageValidator:
 
             return tuple(errors)
 
-        if extension not in self.ALLOWED_EXTENSIONS:
+        if extension not in self.ALLOWED_EXTENSIONS and companion_target(name) is None:
             reject("unsupported_extension", f"Unsupported extension: {extension}")
 
         return tuple(errors)

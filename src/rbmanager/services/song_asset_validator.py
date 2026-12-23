@@ -5,6 +5,7 @@ from rbmanager.models.package_item import PackageItem
 from rbmanager.models.song import Song
 from rbmanager.models.validation_issue import ValidationIssue
 from rbmanager.models.validation_result import ValidationResult
+from rbmanager.services.companion_assets import companion_target
 from rbmanager.services.dta_content_validator import DtaContentValidator
 
 
@@ -27,6 +28,7 @@ class SongAssetValidator:
 
         files = {item.name: item for item in items if item.is_file}
 
+        song_bases: set[PurePosixPath] = set()
         referenced_assets: set[str] = set()
 
         for song in songs:
@@ -43,6 +45,7 @@ class SongAssetValidator:
             path = PurePosixPath(song.asset_path)
 
             base = songs_root.joinpath(*path.parts[1:])
+            song_bases.add(base)
 
             for suffix in self.REQUIRED_SUFFIXES:
                 expected = f"{base}{suffix}"
@@ -69,6 +72,32 @@ class SongAssetValidator:
                             expected,
                         ),
                     )
+
+        for name in files:
+            target = companion_target(name)
+            if target is None:
+                continue
+            directory = PurePosixPath(name).parent.parent
+            if directory / directory.name not in song_bases:
+                errors.append(
+                    ValidationIssue(
+                        "unreferenced_companion", "Extra file does not match a declared song.", name
+                    )
+                )
+            elif target not in files or files[target].data_size <= 0:
+                errors.append(
+                    ValidationIssue(
+                        "missing_companion_target", f"Missing or empty PS3 asset: {target}", name
+                    )
+                )
+            else:
+                warnings.append(
+                    ValidationIssue(
+                        "extra_song_asset",
+                        "Extra file will be preserved if this song is kept.",
+                        name,
+                    )
+                )
 
         actual_assets = {
             name

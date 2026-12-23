@@ -9,6 +9,7 @@ class PackageSfoValidator:
     SUPPORTED_TITLE_IDS = frozenset(
         {
             "BLUS30050",
+            "BLUS30282",
             "BLUS30463",
         }
     )

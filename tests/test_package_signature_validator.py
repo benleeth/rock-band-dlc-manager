@@ -247,3 +247,22 @@ def test_nonempty_marker_rejected(validator, extension):
 
     assert not result.is_valid
     assert "unsupported_signature_type" in error_codes(result)
+
+
+def test_single_space_pan_warns(validator):
+    item = make_item("USRDIR/pack/songs/song/song.pan", size=1)
+    result = validator.validate(item, b" ")
+    assert result.is_valid
+    assert [(w.code, w.path) for w in result.warnings] == [("pan_space_placeholder", item.name)]
+
+
+@pytest.mark.parametrize("payload", [b"\0", b"\t", b"\n", b"X", b"  ", b"   ", b"    "])
+def test_other_short_pan_payloads_rejected(validator, payload):
+    item = make_item("USRDIR/pack/songs/song/song.pan", size=len(payload))
+    assert not validator.validate(item, payload).is_valid
+
+
+@pytest.mark.parametrize(("name", "size"), [("song.mogg", 1), ("song.pan", 2), ("song.pan", 100)])
+def test_pan_placeholder_requires_exact_size_and_extension(validator, name, size):
+    item = make_item(f"USRDIR/pack/songs/song/{name}", size=size)
+    assert not validator.validate(item, b" ").is_valid

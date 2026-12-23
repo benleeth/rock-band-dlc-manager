@@ -299,3 +299,196 @@ def test_storage_failure(window, tmp_path):
     assert len(window.selected_ids()) == 2
     window.master.click()
     assert "memory only" in window.preference_note.text()
+
+
+def test_catalog(window, tmp_path):
+    from PySide6.QtCore import Qt
+
+    from rbmanager.ui.catalog_dialog import CatalogDialog
+
+    source = tmp_path / "source.pkg"
+    source.write_bytes(two_songs())
+    window.load(source)
+    wait_for_load(window)
+    window.search.setText("one")
+    window.master.click()
+    subset = tmp_path / "subset.pkg"
+    window.start_export(subset)
+    wait_for_export(window)
+    window.export_dialog.action.click()
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    (nested / "copy.PKG").write_bytes(subset.read_bytes())
+    (nested / "bad.pkg").write_bytes(b"bad")
+    dialog = CatalogDialog(window)
+    dialog.changed.connect(window.sync_selection)
+    dialog.show()
+    dialog.start(tmp_path)
+    wait_for_load(dialog)
+    assert dialog.table.rowCount() == 3, dialog.path.text()
+    assert len(dialog.catalog.notes) == 2
+    assert dialog.duplicates == {"two_v2"}
+    dialog.scope.setCurrentIndex(1)
+    assert "2 of 3 visible" in dialog.summary.text()
+    dialog.search.setText("source.pkg")
+    assert "1 of 3 visible" in dialog.summary.text()
+    row = next(i for i in range(3) if not dialog.table.isRowHidden(i))
+    dialog.table.item(row, 0).setCheckState(Qt.CheckState.Unchecked)
+    assert window.selected_ids() == ()
+    dialog.close()
+    again = CatalogDialog(window)
+    assert again.table.rowCount() == 3
+    assert "1 selected" in again.summary.text()
+    again.start(tmp_path / "missing")
+    wait_for_load(again)
+    assert again.table.rowCount() == 3
+    again.start(tmp_path)
+    again.choose()
+    wait_for_load(again)
+    assert again.table.rowCount() == 3
+    again.close()
+
+
+def test_compare_filtered_versions(window, tmp_path, monkeypatch):
+    from rbmanager.services.catalog import Catalog, Entry
+    from rbmanager.ui.catalog_dialog import CatalogDialog
+    from rbmanager.ui.compare_dialog import CompareDialog
+
+    rows = [
+        Entry(k, str(tmp_path / f"{k}.pkg"), "same", "Song", "Artist", "Album", "rock", "1995")
+        for k in ("a", "b", "c")
+    ]
+    rows.append(Entry("a", rows[0].path, "other", "Other", "Artist", "", "", ""))
+    dialog = CatalogDialog(window)
+    dialog.display(Catalog(str(tmp_path), rows, []))
+    dialog.search.setText("a.pkg")
+    dialog.scope.setCurrentIndex(1)
+    dialog.table.selectRow(next(i for i in range(4) if not dialog.table.isRowHidden(i)))
+    assert dialog.compare.isEnabled()
+
+    def edit(self):
+        assert len(self.choices) == 3
+        self.choices["a"].setChecked(False)
+        self.choices["c"].setChecked(False)
+        return accepted
+
+    monkeypatch.setattr(CompareDialog, "exec", edit)
+    accepted = False
+    dialog.compare.click()
+    assert dialog.picks["a"] == {"same", "other"}
+    accepted = True
+    dialog.compare.click()
+    assert dialog.picks == {"a": {"other"}, "b": {"same"}, "c": set()}
+    assert window.store.load("a", {"same", "other"}) == {"other"}
+    assert window.store.load("c", {"same"}) == set()
+    dialog.close()
+
+
+def test_size_guard_boundary():
+    from rbmanager.services.package_export import FAT32_MAX, check_output_size
+
+    check_output_size(4294967295, FAT32_MAX)
+    with pytest.raises(ValueError, match="exceeds"):
+        check_output_size(4294967296, FAT32_MAX)
+    check_output_size(4294967296, None)
+
+
+def test_size_guard_before_publication(window, tmp_path, monkeypatch):
+    from rbmanager.ui import main_window
+
+    source = tmp_path / "source.pkg"
+    source.write_bytes(two_songs())
+    target = tmp_path / "out.pkg"
+    window.guard = True
+    monkeypatch.setattr(main_window, "FAT32_MAX", 100)
+    window.load(source)
+    wait_for_load(window)
+    assert "over FAT32" in window.capacity.text()
+    window.start_export(target)
+    wait_for_export(window)
+    assert "exceeds" in window.notice.text()
+    assert list(tmp_path.iterdir()) == [source]
+    window.export_dialog.action.click()
+    window.guard = False
+    window.update_counts()
+    assert window.capacity.isHidden()
+    window.start_export(target)
+    wait_for_export(window)
+    assert target.exists()
+
+
+def test_rejected_scan_report(window, tmp_path, monkeypatch):
+    import json
+
+    from rbmanager.services.catalog import Catalog
+    from rbmanager.ui.catalog_dialog import CatalogDialog
+    from rbmanager.ui.scan_report import QFileDialog
+
+    (tmp_path / "valid.pkg").write_bytes(two_songs())
+    dialog = CatalogDialog(window)
+    dialog.show()
+    dialog.start(tmp_path)
+    wait_for_load(dialog)
+    assert not dialog.report.panel.isVisible()
+    bad = tmp_path / "invalid"
+    bad.mkdir()
+    (bad / "bad.pkg").write_bytes(b"bad")
+    dialog.start(bad)
+    wait_for_load(dialog)
+    assert dialog.report.panel.isVisible()
+    assert "bad.pkg" in dialog.report.details.toPlainText()
+    assert dialog.table.rowCount() == 2
+    assert Catalog.load(window.store).root == str(tmp_path.resolve())
+    path = tmp_path / "report.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **kw: (str(path), ""))
+    dialog.report.save.click()
+    assert json.loads(path.read_text())["counts"]["rejected"] == 1
+    dialog.report.toggle.click()
+    assert not dialog.report.panel.isVisible()
+    dialog.close()
+
+
+def test_unverified_audio_opt_in(window, tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt
+    from test_mogg_opt_in import variant
+
+    from rbmanager.ui.catalog_dialog import CatalogDialog
+    from rbmanager.ui.main_window import inspect_file
+
+    source = tmp_path / "variant.pkg"
+    source.write_bytes(variant())
+    window.load(source)
+    wait_for_load(window)
+    assert window.selected_ids() == ("two_v2",)
+    dialog = CatalogDialog(window)
+    dialog.start(tmp_path)
+    wait_for_load(dialog)
+    assert dialog.picks[window.key] == {"two_v2"}
+    dialog.close()
+    safe = tmp_path / "safe.pkg"
+    window.start_export(safe)
+    wait_for_export(window)
+    window.export_dialog.action.click()
+    checked = inspect_file(safe)
+    assert checked.is_valid and not checked.song_warnings
+    assert [s.identifier for s in checked.songs] == ["two_v2"]
+    window.mark(False)
+    window.mark(True)
+    assert window.selected_ids() == ("two_v2",)
+    item = next(
+        window.table.item(i, 0) for i in range(2) if "0x0D" in window.table.item(i, 0).toolTip()
+    )
+    monkeypatch.setattr("rbmanager.ui.main_window.confirm_song", lambda *_: False)
+    item.setCheckState(Qt.CheckState.Checked)
+    assert window.selected_ids() == ("two_v2",)
+    monkeypatch.setattr("rbmanager.ui.main_window.confirm_song", lambda *_: True)
+    item.setCheckState(Qt.CheckState.Checked)
+    assert len(window.selected_ids()) == 2
+    destination = tmp_path / "out.pkg"
+    window.start_export(destination)
+    wait_for_export(window)
+    assert destination.exists()
+    window.export_dialog.action.click()
+    window.load(destination)
+    wait_for_load(window)
+    assert set(window.info.song_warnings) == {"one_v2"}

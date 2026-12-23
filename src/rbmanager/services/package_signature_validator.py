@@ -3,6 +3,7 @@ from pathlib import PurePosixPath
 from rbmanager.models.package_item import PackageItem
 from rbmanager.models.validation_issue import ValidationIssue
 from rbmanager.models.validation_result import ValidationResult
+from rbmanager.services.companion_assets import companion_target
 
 
 class PackageSignatureValidator:
@@ -60,6 +61,11 @@ class PackageSignatureValidator:
         if len(path.parts) == 1:
             return cls.ROOT_SIGNATURES.get(name, ())
 
+        if companion_target(name):
+            if name.endswith(".bak"):
+                return cls.EXTENSION_SIGNATURES[".milo_ps3"]
+            return (cls.PNG_SIGNATURE,)
+
         return cls.EXTENSION_SIGNATURES.get(
             path.suffix.lower(),
             (),
@@ -112,6 +118,18 @@ class PackageSignatureValidator:
             return reject(
                 "empty_payload",
                 "File payload is empty.",
+            )
+
+        # Some song packs use a single ASCII space in place of an empty PAN.
+        if extension == ".pan" and item.data_size == 1 and prefix == b" ":
+            return ValidationResult(
+                warnings=(
+                    ValidationIssue(
+                        "pan_space_placeholder",
+                        "PAN contains a single space. It will be preserved unchanged.",
+                        item.name,
+                    ),
+                ),
             )
 
         if extension in self.DEFERRED_EXTENSIONS:

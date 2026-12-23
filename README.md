@@ -115,7 +115,6 @@ The builder compares curated files with the extraction, records their identities
 - Comprehensive Linux and Windows native compatibility and distribution testing.
 - Prebuilt native wheels and compiler-free installation for supported platforms.
 - Detailed per-file progress reporting.
-- Persistent local song catalog.
 - Cross-platform application distribution.
 
 ## Proof of Concept
@@ -665,7 +664,21 @@ Use **Selected only** or **Excluded only** to review the selection. **Invert vis
 
 Choose **Settings** to save Low, Auto (default) or Max for extraction and building. Click **Export package** and choose a new .pkg filename. Existing files are never replaced. The verified builder supports debug templates. The application does not install packages.
 
+The FAT32 size guard is on by default. Settings lets you disable it for other storage. The main window estimates remaining space per file and warns when less than 10% remains. Export checks the verified file against the 4,294,967,295-byte ceiling before publication. An oversized file is discarded. Reduce the selection and try again.
+
 Export uses a temporary workspace beside the destination. Allow three times the original size plus 256 MiB free on a volume supporting hard links. For FAT or exFAT drives, export to a compatible local drive first. Cancellation is cooperative and can wait for a validation or curation stage to finish. Once the verified file is published, cancellation cannot undo the save.
+
+### Browse a collection
+
+Choose **Catalog → Scan folder** to inspect a folder and its subfolders without extracting packages. A successful scan replaces the previous folder index. **Rescan** refreshes that folder. Cancelled scans and scans with no supported packages leave the previous index in place. Expand **Scan report** to review warnings, rejected packages, metadata matches skipped during indexing, and inspection failures. Accepted and accepted-with-warning counts are separate. Rescan older catalogs once to populate the report. If every file is rejected, the report remains available in the open dialog while the saved catalog stays unchanged.
+
+Choose **Export JSON** to save all scan results, including package paths relative to the scan folder, counts by issue code, and every error or warning returned by inspection. The report filter affects the display only. Review filenames and messages before sharing. Validation can stop at an earlier stage, so later checks may not have run.
+
+Search by song, artist, album, genre, year, ID or package name. **Repeated IDs** shows identifiers appearing in multiple indexed packages. An ID match alone does not establish identical recordings. Check or clear individual songs independently in each package. A package with identical selection metadata to an earlier file appears only once. A curated subset with different song metadata is a separate entry and can increase the repeated ID count.
+
+To review a repeated ID, click a row and choose **Compare versions…**. The dialog includes every indexed package containing that ID, even when filters hide rows. Check the versions to keep. Save updates only that ID in the affected package selections together. Cancel leaves all selections unchanged. Source packages and previous exports stay untouched.
+
+The local SQLite database stores the last catalog including paths and song metadata. Open **Catalog** again to use the saved index. Select a row and click **Open selected package** to inspect the file again before exporting. Export works one package at a time. Rescan after moving files.
 
 ## Testing
 
@@ -893,13 +906,13 @@ The extraction optimization milestone is complete. Further platform certificatio
 ### Phase 6 — Desktop Application
 
 - [x] Persistent package selections and recovery from curated copies
-- [ ] SQLite song catalog
+- [x] SQLite song catalog
 - [x] Native PySide6 graphical interface
 - [x] Single-package inspection and song selection
 - [x] Search and sorting within an open package
-- [ ] Multi-package import workflow
-- [ ] Searchable song catalog
-- [ ] Song filtering and sorting
+- [x] Multi-package import workflow
+- [x] Searchable song catalog
+- [x] Song filtering and sorting
 - [ ] Select by artist across the catalog
 - [x] Package size and storage savings display
 - [x] Package validation feedback
