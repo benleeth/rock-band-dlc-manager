@@ -10,7 +10,7 @@ Rock Band DLC Manager is designed to give players greater control over their son
 
 The core DTA parsing, selective song curation, asset filtering, and native PS3 package extraction and generation capabilities have been implemented.
 
-Rebuilt packages have been successfully installed on physical PlayStation 3 hardware, demonstrating the viability of the underlying package processing workflow.
+**First full playthrough on PS3** — Mastodon’s “Blood and Thunder” was the first song exported through the desktop app and played from start to finish in RB3DX on a physical PlayStation 3.
 
 The validated extraction pipeline and native cryptographic acceleration are implemented. The optional CPython extension selects ARM64 hardware SHA-1, x86-64 AVX2, or portable scalar C at runtime, with an automatic Python fallback when the extension is unavailable. Bounded multicore extraction is enabled by default in Auto mode.
 
@@ -146,11 +146,21 @@ The curated content was successfully rebuilt into a PS3 PKG using PyKG and insta
 
 A separate Rock Band Blitz package was also extracted and rebuilt using the application's vendored native package engine. The resulting package passed digest verification and successfully installed on physical hardware.
 
-These results demonstrate the feasibility of selective DLC curation without requiring users to retain entire song collections.
+### From the desktop to the PS3
+
+For the first full gameplay test, I opened a DLC pack in Rock Band DLC Manager, selected only **“Blood and Thunder” by Mastodon**, and exported a single-song package. Import and export took about 20 seconds on my Mac.
+
+I installed the package on my PS3, launched Rock Band 3 Deluxe (RB3DX), and played the song all the way through.
 
 ## Package Compatibility
 
-Package validation has been evaluated against a local collection of 23 PS3 packages containing 20,342 package entries.
+The expanded inventory passed **93 of 93 automated round trips** across 31 song packages containing 2,983 songs. Each package was rebuilt with the first song, alternating songs, and all songs. The runner re-extracted each build and compared its files against the expected selection using SHA-256. One separate license-only package was rejected as expected.
+
+The “Blood and Thunder” playthrough confirmed gameplay for that single-song export. The automated checks cover package contents across the larger collection.
+
+### Original reference inventory
+
+The original validation run covered 23 PS3 packages containing 20,342 package entries.
 
 | Package collection | Content validation |
 |---|---:|
@@ -188,7 +198,7 @@ On an Apple M5, the reference inventory completed in **11.94 minutes** with **53
 | Alternating songs starting with the second | 22 | 1,045 | 7,819 |
 | All songs | 22 | 2,101 | 15,672 |
 
-Both Rivals selections retaining Hour of Rats produced the expected warning about the extra chart. The license package was rejected as expected. Source hashes and workspace cleanup passed. These are software round trips. The physical console tests described above covered earlier proof-of-concept builds.
+Both Rivals selections retaining Hour of Rats produced the expected warning about the extra chart. The license package was rejected as expected. Source hashes and workspace cleanup passed.
 
 On the 111-song RB1 pack, all 16 timed outputs matched the single-worker reference byte for byte. Each mode ran four times with rotating run order. Build times include verification and exclude extraction, curation and the separate byte comparison.
 
