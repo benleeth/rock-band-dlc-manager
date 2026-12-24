@@ -274,6 +274,14 @@ class MainWindow(QMainWindow):
             self.update_counts()
         dialog.deleteLater()
 
+    def _folder(self, key: str, fallback: Path) -> Path:
+        saved = self.settings.value(key, "", type=str)
+        if saved:
+            folder = Path(saved)
+            if folder.is_absolute() and folder.is_dir():
+                return folder
+        return fallback if fallback.is_dir() else Path.home()
+
     def save(self):
         if self.export_job is not None:
             self.export_job.cancel.set()
@@ -281,7 +289,8 @@ class MainWindow(QMainWindow):
             self.export_button.setEnabled(False)
             self.summary.setText("Cancelling after the current operation…")
             return
-        suggested = self.source.with_name(self.source.stem + "-curated.pkg")
+        folder = self._folder("folders/export", self.source.parent)
+        suggested = folder / (self.source.stem + "-curated.pkg")
         name, _ = QFileDialog.getSaveFileName(
             self,
             "Export to a new package",
@@ -290,6 +299,7 @@ class MainWindow(QMainWindow):
             options=QFileDialog.Option.DontConfirmOverwrite,
         )
         if name:
+            self.settings.setValue("folders/export", str(Path(name).parent))
             self.start_export(Path(name if name.lower().endswith(".pkg") else name + ".pkg"))
 
     def start_export(self, target):
@@ -337,14 +347,20 @@ class MainWindow(QMainWindow):
 
     def choose(self):
         name, _ = QFileDialog.getOpenFileName(
-            self, "Open package", "", "PS3 packages (*.pkg *.PKG)"
+            self,
+            "Open package",
+            str(self._folder("folders/source", Path.home())),
+            "PS3 packages (*.pkg *.PKG)",
         )
         if name:
             self.load(Path(name))
 
     def choose_selection(self):
         name, _ = QFileDialog.getOpenFileName(
-            self, "Replace selection from a curated copy", "", "PS3 packages (*.pkg *.PKG)"
+            self,
+            "Replace selection from a curated copy",
+            str(self._folder("folders/export", self.source.parent)),
+            "PS3 packages (*.pkg *.PKG)",
         )
         if name:
             self.load(Path(name), selection_only=True)
@@ -423,6 +439,7 @@ class MainWindow(QMainWindow):
             self.update_counts()
             return
         self.source, self.identity = job.path, job.identity
+        self.settings.setValue("folders/source", str(job.path.absolute().parent))
         self.songs = result.songs
         self.risks = result.song_warnings
         self.info = result

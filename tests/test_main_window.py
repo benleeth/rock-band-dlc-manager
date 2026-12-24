@@ -10,14 +10,19 @@ pytest.importorskip("PySide6.QtWidgets")
 
 
 @pytest.fixture
-def window(tmp_path_factory):
+def window(tmp_path_factory, monkeypatch):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
 
     from rbmanager.ui.main_window import MainWindow
 
     app = QApplication.instance() or QApplication([])
-    widget = MainWindow(selection_path=tmp_path_factory.mktemp("prefs") / "songs.db")
+    from PySide6.QtCore import QSettings
+
+    prefs = tmp_path_factory.mktemp("prefs")
+    settings = QSettings(str(prefs / "settings.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr("rbmanager.ui.main_window.QSettings", lambda *_: settings)
+    widget = MainWindow(selection_path=prefs / "songs.db")
     widget.show()
     try:
         yield widget
@@ -492,3 +497,49 @@ def test_unverified_audio_opt_in(window, tmp_path, monkeypatch):
     window.load(destination)
     wait_for_load(window)
     assert set(window.info.song_warnings) == {"one_v2"}
+
+
+def test_separate_dialog_folders(window, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    source = tmp_path / "Desktop" / "PS3" / "1 & 2 DLC"
+    destination = tmp_path / "Downloads" / "curated"
+    source.mkdir(parents=True)
+    destination.mkdir(parents=True)
+    first = source / "first.pkg"
+    second = source / "second.pkg"
+    first.write_bytes(two_songs())
+    second.write_bytes(two_songs())
+    output = destination / "first-curated.pkg"
+    starts = []
+    choices = iter([str(first), str(output), "", str(second), "", ""])
+
+    def dialog(_parent, _title, start, *_args, **_kwargs):
+        starts.append(start)
+        return next(choices), ""
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", dialog)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", dialog)
+    window.choose()
+    wait_for_load(window)
+    window.save()
+    wait_for_export(window)
+    assert output.exists()
+    window.export_dialog.action.click()
+    window.choose_selection()
+    window.choose()
+    wait_for_load(window)
+    window.save()
+    window.choose()
+    assert starts[1:] == [
+        str(source / "first-curated.pkg"),
+        str(destination),
+        str(source),
+        str(destination / "second-curated.pkg"),
+        str(source),
+    ]
+
+
+def test_missing_dialog_folder_falls_back(window, tmp_path):
+    window.settings.setValue("folders/source", str(tmp_path / "deleted"))
+    assert window._folder("folders/source", tmp_path) == tmp_path

@@ -26,6 +26,12 @@ This project was created to simplify that process while preserving original song
 
 It also serves as an exploration of Python desktop application development, legacy gaming file formats, binary package management, defensive software engineering, and software interoperability.
 
+Could I have simply scrolled past six Toby Keith songs? Sure.
+
+Instead, I built a cross-platform desktop application with native cryptographic acceleration, hardware-specific CPU optimizations, and over 1,500 automated tests.
+
+Seemed reasonable.
+
 ## Features
 
 ### Implemented
